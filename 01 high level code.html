@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Tetris for microcontrollers</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+    <script>
+        // https://github.com/robertrypula/simple-tetris
+        // Robert Rypuła
+
+        /*
+          - this Tetris game was made for educational purposes
+          - the game code (except simulation wrapper) has no JS syntactic sugar
+          - no multiplication or division
+          - it's optimized for 8 bit machines (all variables could be int8_t)
+          - you can easily port this code to any other language
+
+          If you find the code useful please Star the project
+          on GitHub - this really gives me a kick for making more
+          stuff like that. Thanks in advance! :)
+        */
+
+        const $ports = { input: 0, output: [] };
+
+        // ---------------------------------------------------------------------------------------------------------
+
+        // variables (RAM or registers)
+        let gameInProgress = 0;
+        let pixelBrushColor = 0;
+        let tActiveShape = 0;
+        let tXCurrent = 0;
+        let tYCurrent = 0;
+        let tRCurrent = 0;
+        let tXNext = 0;
+        let tYNext = 0;
+        let tRNext = 0;
+        let key = 0;
+        let keyRaw = 0;
+        let keyRawPrevious = 0;
+        let keyRepeatCounter = 0;
+        let keyIndex = 0;
+        let waitForKeyChange = 0;
+        let randomTetrominoShape = 0;
+        let autoDownCounter = 0;
+        let autoDownThreshold = 0;
+        let tempA = 0;
+        let tempB = 0;
+        let tempC = 0;
+        let tempD = 0;
+
+        // constants that could be stored in program memory (ROM)
+        const SIZE_X = 8;
+        const SIZE_Y = 16;
+        const PIXELS_ROW_FULL = 0xFF;  // adjust according to SIZE_X
+        const REPEAT_DELAY_SLOW = 30;
+        const REPEAT_DELAY_MEDIUM = 10;
+        const REPEAT_DELAY_FAST = 2;
+        const REPEAT_RATE_SLOW = 30;
+        const REPEAT_RATE_FAST = 2;
+        const AUTO_DOWN_INITIAL_THRESHOLD = 60;
+        const KEY_LEFT = 0b00000001;
+        const KEY_ROTATE = 0b00000010;
+        const KEY_NEW_GAME = 0b00000100;
+        const KEY_DOWN = 0b00001000;
+        const KEY_RIGHT = 0b00010000;
+        const TETROMINO_SHAPES_NUMBER = 7;
+
+        const KEY_REPEAT_DELAY = [
+            0,                      // unknown key
+            REPEAT_DELAY_MEDIUM,    // 'left' key
+            REPEAT_DELAY_SLOW,      // 'rotate' key
+            REPEAT_DELAY_SLOW,      // 'new game' key
+            REPEAT_DELAY_FAST,      // 'down' key
+            REPEAT_DELAY_MEDIUM,    // 'right' key
+        ];
+        const KEY_REPEAT_RATE = [
+            0,                      // unknown key
+            REPEAT_RATE_FAST,       // 'left' key
+            REPEAT_RATE_SLOW,       // 'rotate' key
+            REPEAT_RATE_SLOW,       // 'new game' key
+            REPEAT_RATE_FAST,       // 'down' key
+            REPEAT_RATE_FAST,       // 'right' key
+        ];
+        const TETROMINO_SHAPES = [
+            0b00000100, // 0: 'I' shape
+            0b00000100,
+            0b11110100,
+            0b00000100,
+            0b00000010,
+            0b11110010,
+            0b00000010,
+            0b00000010,
+            0b00000100, // 1: 'J' shape
+            0b11100100,
+            0b00101100,
+            0b00000000,
+            0b00000110,
+            0b10000100,
+            0b11100100,
+            0b00000000,
+            0b00000100, // 2: 'L' shape
+            0b00100100,
+            0b11100110,
+            0b00000000,
+            0b00000110,
+            0b11100010,
+            0b10000010,
+            0b00000000,
+            0b00000010, // 3: 'T' shape
+            0b11100110,
+            0b01000010,
+            0b00000000,
+            0b00001000,
+            0b01001100,
+            0b11101000,
+            0b00000000,
+            0b00000000, // 4: 'O' shape
+            0b11001100,
+            0b11001100,
+            0b00000000,
+            0b00000000,
+            0b11001100,
+            0b11001100,
+            0b00000000,
+            0b00001000, // 5: 'S' shape
+            0b01101100,
+            0b11000100,
+            0b00000000,
+            0b01101000,
+            0b11001100,
+            0b00000100,
+            0b00000000,
+            0b00000100, // 6: 'Z' shape
+            0b11001100,
+            0b01101000,
+            0b00000000,
+            0b11000100,
+            0b01101100,
+            0b00001000,
+            0b00000000
+        ];
+
+        function setPixelsRow(row, value) {
+            $ports.output[row] = value;
+        }
+
+        function setPixel(x, y) {
+            tempA = SIZE_X - 1 - x;
+            tempB = 1 << tempA;
+            tempC = getPixelsRow(y);
+            tempD = pixelBrushColor
+                ? tempC | tempB
+                : tempC & ~tempB;
+
+            setPixelsRow(y, tempD);
+        }
+
+        function getPixelsRow(row) {
+            return $ports.output[row];
+        }
+
+        function getPixel(x, y) {
+            if (x < 0 || y < 0 || x >= SIZE_X || y >= SIZE_Y) {
+                return 1;
+            }
+
+            tempA = SIZE_X - 1 - x;
+            tempB = 1 << tempA;
+            tempC = getPixelsRow(y) & tempB;
+
+            return tempC ? 1 : 0;
+        }
+
+        function getTetrominoPixel(x, y, rotation) {
+            tempA = (rotation & 1) << 2;
+            tempB = 7 - (x + tempA);
+            tempC = (tActiveShape << 3) + ((rotation >> 1) << 2) + y;
+            tempD = TETROMINO_SHAPES[tempC] & (1 << tempB);
+
+            return tempD ? 1 : 0;
+        }
+
+        function isNextTetrominoColliding() {
+            for (let y = 0; y < 4; y++) {
+                for (let x = 0; x < 4; x++) {
+                    if (getTetrominoPixel(x, y, tRNext) && getPixel(tXNext + x, tYNext + y)) {
+                        return 1;
+                    }
+                }
+            }
+
+            return 0;
+        }
+
+        function drawCurrentTetromino() {
+            for (let y = 0; y < 4; y++) {
+                for (let x = 0; x < 4; x++) {
+                    if (getTetrominoPixel(x, y, tRCurrent)) {
+                        setPixel(tXCurrent + x, tYCurrent + y);
+                    }
+                }
+            }
+        }
+
+        function newCurrentTetromino() {
+            tXCurrent = 2;
+            tYCurrent = 0;
+            tRCurrent = 0;
+            tActiveShape = randomTetrominoShape;
+            waitForKeyChange = 1;
+        }
+
+        function setNextTetrominoToCurrent() {
+            tXNext = tXCurrent;
+            tYNext = tYCurrent;
+            tRNext = tRCurrent;
+        }
+
+        function setCurrentTetrominoToNext() {
+            tXCurrent = tXNext;
+            tYCurrent = tYNext;
+            tRCurrent = tRNext;
+        }
+
+        function newGame() {
+            for (let y = 0; y < SIZE_Y; y++) {
+                setPixelsRow(y, 0);
+            }
+
+            newCurrentTetromino();
+            setNextTetrominoToCurrent();
+
+            gameInProgress = 1;
+            randomTetrominoShape = 0;
+            autoDownCounter = 0;
+            autoDownThreshold = AUTO_DOWN_INITIAL_THRESHOLD;
+            waitForKeyChange = 0;
+        }
+
+        function findAndRemoveFullLines() {
+            for (let y = SIZE_Y - 1; y >= 0; y--) {
+                if (getPixelsRow(y) === PIXELS_ROW_FULL) {
+                    for (let yy = y; yy >= 1; yy--) {
+                        setPixelsRow(yy, getPixelsRow(yy - 1));
+                    }
+                    setPixelsRow(0, 0);
+
+                    y++; // we have to check the same line again as pixels fell off one level "down"
+                    autoDownThreshold--;
+                }
+            }
+        }
+
+        function gameCore() {
+            pixelBrushColor = 0;
+            drawCurrentTetromino();                                // remove current Tetromino from the board
+            pixelBrushColor = 1;
+
+            if (isNextTetrominoColliding()) {
+                drawCurrentTetromino();                            // add current Tetromino back to the board
+
+                if (key === KEY_DOWN) {
+                    findAndRemoveFullLines();
+                    newCurrentTetromino();
+                    setNextTetrominoToCurrent();
+                    gameInProgress = !isNextTetrominoColliding();  // check if game is still running...
+                    drawCurrentTetromino();                        // ...and draw new tetromino
+                }
+            } else {
+                setCurrentTetrominoToNext();                       // next becomes current...
+                drawCurrentTetromino();                            // ...and then we can draw it
+            }
+        }
+
+        function findKeyIndex() {
+            keyIndex = 0;
+            tempA = keyRaw;
+
+            while (tempA) {
+                keyIndex++;
+
+                if (tempA === 1) {
+                    break;
+                }
+
+                tempA = tempA >> 1;
+            }
+        }
+
+        function readKey() {
+            keyRaw = $ports.input;
+            findKeyIndex();
+
+            if (keyRawPrevious === keyRaw) {
+                key = 0;
+
+                if (keyRaw && !waitForKeyChange && keyRepeatCounter === 0) {
+                    key = keyRaw;
+                    keyRepeatCounter = KEY_REPEAT_RATE[keyIndex];
+                }
+            } else {
+                key = keyRaw;
+                keyRepeatCounter = KEY_REPEAT_DELAY[keyIndex];
+                waitForKeyChange = 0;
+            }
+
+            keyRepeatCounter--;
+            keyRawPrevious = keyRaw;
+        }
+
+        function processKey() {
+            setNextTetrominoToCurrent();
+
+            if (key === KEY_ROTATE) {
+                tRNext = (tRCurrent + 1) & 0x3;
+            } else if (key === KEY_RIGHT) {
+                tXNext = tXCurrent + 1;
+            } else if (key === KEY_DOWN) {
+                tYNext = tYCurrent + 1;
+            } else if (key === KEY_LEFT) {
+                tXNext = tXCurrent - 1;
+            } else if (key === KEY_NEW_GAME) {
+                newGame();
+            }
+
+            if (gameInProgress && key) {
+                gameCore();
+            }
+        }
+
+        function loop60Hz() {
+            readKey();
+            processKey();
+
+            if (autoDownCounter >= autoDownThreshold) {
+                autoDownCounter = 0;
+
+                if (key !== KEY_DOWN) {
+                    key = KEY_DOWN;
+                    processKey();
+                }
+            }
+
+            autoDownCounter++;
+            randomTetrominoShape++;
+
+            if (randomTetrominoShape >= TETROMINO_SHAPES_NUMBER) {
+                randomTetrominoShape -= TETROMINO_SHAPES_NUMBER;
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+
+        class SimulationWrapper {
+            inputKeys;
+            outputSizeX;
+            outputSizeY;
+            ports;
+            loop;
+            frameCount = 0;
+
+            constructor(inputKeys, outputSizeX, outputSizeY, ports, loop) {
+                this.inputKeys = inputKeys;
+                this.outputSizeX = outputSizeX;
+                this.outputSizeY = outputSizeY;
+                this.ports = ports;
+                this.loop = loop;
+            }
+
+            requestAnimationFrameHandler() {
+                this.loop();
+                this.renderOutput();
+                this.renderInput();
+                this.frameCount++;
+
+                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
+            }
+
+            renderOutput() {
+                const outputPixelElements = document.querySelectorAll('#output div');
+
+                for (let y = 0; y < this.outputSizeY; y++) {
+                    for (let x = 0; x < this.outputSizeX; x++) {
+                        const bit = this.ports.output[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
+
+                        outputPixelElements[y * this.outputSizeX + x].style.opacity = bit ? '1' : '0.05';
+                    }
+                }
+            }
+
+            renderInput() {
+                Object.keys(this.inputKeys).forEach((code, index) => {
+                    const isHigh = (this.ports.input >>> index) & 1;
+                    const classList = document.querySelector(`#input div[code=${code}]`).classList;
+
+                    isHigh ? classList.add('pressed') : classList.remove('pressed');
+                });
+            }
+
+            bitSet(value, position) {
+                return (1 << position) | value;
+            }
+
+            bitClear(value, position) {
+                return ~(1 << position) & value;
+            }
+
+            inputHandler(event, code, isUp) {
+                const position = Object.keys(this.inputKeys).indexOf(code);
+
+                if (position !== -1) {
+                    event.preventDefault();
+                    this.ports.input = isUp
+                        ? this.bitClear(this.ports.input, position)
+                        : this.bitSet(this.ports.input, position);
+                }
+            }
+
+            createHTMLElementsOutput() {
+                const outputElement = document.getElementById('output');
+                let divElement;
+
+                for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
+                    divElement = document.createElement('div');
+                    divElement.style.width = `${100 / this.outputSizeX}%`;
+                    divElement.style.paddingBottom = `${100 / this.outputSizeX}%`;
+                    outputElement.append(divElement);
+                }
+
+                divElement = document.createElement('div');
+                divElement.classList.add('clearfix');
+                outputElement.append(divElement);
+
+                this.ports.output = [];
+                for (let y = 0; y < this.outputSizeY; y++) {
+                    this.ports.output.push(0);
+                }
+            }
+
+            createHTMLElementsInput() {
+                const inputElement = document.getElementById('input');
+
+                Object.keys(this.inputKeys).forEach((code) => {
+                    const inputKeyElement = document.createElement('div');
+
+                    inputKeyElement.setAttribute('code', code);
+                    inputKeyElement.innerHTML = this.inputKeys[code];
+
+                    inputElement.append(inputKeyElement);
+                });
+            }
+
+            registerEvents() {
+                document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
+                document.addEventListener('keyup', (event) => this.inputHandler(event, event.code, true));
+
+                document.querySelectorAll('#input div').forEach((element) => {
+                    const code = element.getAttribute('code');
+
+                    element.addEventListener('mousedown', (event) => this.inputHandler(event, code, false));
+                    element.addEventListener('mouseup', (event) => this.inputHandler(event, code, true));
+                    element.addEventListener('touchstart', (event) => this.inputHandler(event, code, false));
+                    element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
+                });
+            }
+
+            main() {
+                this.createHTMLElementsOutput();
+                this.createHTMLElementsInput();
+                this.registerEvents();
+
+                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
+                // setInterval(this.requestAnimationFrameHandler.bind(this), 100);
+            }
+        }
+
+        const inputKeys = { ArrowLeft: '<', ArrowUp: 'R', Enter: 'NEW', ArrowDown: `\\/`, ArrowRight: '>' };
+        const simulationWrapper = new SimulationWrapper(inputKeys, SIZE_X, SIZE_Y, $ports, loop60Hz);
+    </script>
+
+    <style>
+        html {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            margin: 0;
+            padding: 16px 0 0 0;
+            background-color: #758c7a;
+            color: #061006;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        #output {
+            outline: 3px solid #061006;
+            width: 304px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        #output > div:not(.clearfix) {
+            position: relative;
+            float: left;
+        }
+
+        #output > div:not(.clearfix):before,
+        #output > div:not(.clearfix):after {
+            position: absolute;
+            content: ' ';
+        }
+
+        #output > div:not(.clearfix):before {
+            border: 5px solid #061006;
+            bottom: 1px;
+            left: 1px;
+            right: 1px;
+            top: 1px;
+        }
+
+        #output > div:not(.clearfix):after {
+            background-color: #061006;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            top: 10px;
+        }
+
+        .clearfix {
+            height: 0;
+            overflow: hidden;
+            clear: both;
+        }
+
+        #input {
+            padding-top: 16px;
+            padding-bottom: 16px;
+            font-size: 0;
+            text-align: center;
+        }
+
+        #input > div {
+            box-sizing: border-box;
+            width: 40px;
+            height: 40px;
+            margin: 0 4px 4px 0;
+            background-color: #06100605;
+            font-size: 13px;
+            font-weight: bold;
+            line-height: 1em;
+            padding-top: 12px;
+            display: inline-block;
+
+            border: 1px solid #758c7a;
+            outline: 1px solid #061006;
+
+            text-align: center;
+            cursor: pointer;
+        }
+
+        #input > div.pressed {
+            background-color: #061006;
+            color: #758c7a;
+        }
+
+        footer {
+            text-align: center;
+        }
+
+        footer a {
+            color: black;
+        }
+    </style>
+</head>
+
+<body onload="simulationWrapper.main()">
+<div id="output"></div>
+<div id="input"></div>
+
+<footer>
+    <div>
+        Use arrows & Enter
+    </div>
+
+    <div>
+        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">https://github.com/robertrypula/simple-tetris</a>
+    </div>
+</footer>
+</body>
+</html>
