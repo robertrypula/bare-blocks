@@ -22,12 +22,32 @@
         */
 
         const $ports = { input: 0, output: [] };
+        
+        // ---------------------------------------------------------------------------------------------------------
+        // defines
+        const DEFINE_SIZE_X = 8;
+        const DEFINE_SIZE_Y = 16;
+        const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
+        const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
+        const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
+        const REPEAT_DELAY_SLOW = 30;
+        const REPEAT_DELAY_MEDIUM = 10;
+        const REPEAT_DELAY_FAST = 2;
+        const REPEAT_RATE_SLOW = 30;
+        const REPEAT_RATE_FAST = 2;
+        const AUTO_DOWN_INITIAL_THRESHOLD = 60;
+        const KEY_LEFT = 0b00000001;
+        const KEY_ROTATE = 0b00000010;
+        const KEY_NEW_GAME = 0b00000100;
+        const KEY_DOWN = 0b00001000;
+        const KEY_RIGHT = 0b00010000;
+        const TETROMINO_SHAPES_NUMBER = 7;
 
         // ---------------------------------------------------------------------------------------------------------
 
         // variables (RAM or registers)
         let gameInProgress = 0;
-        let pixelBrushColor = 0;
+        let pixelColor = 0;
         let tActiveShape = 0;
         let tXCurrent = 0;
         let tYCurrent = 0;
@@ -44,28 +64,15 @@
         let randomTetrominoShape = 0;
         let autoDownCounter = 0;
         let autoDownThreshold = 0;
+        let x = 0;
+        let y = 0;
+        let yy = 0;
         let tempA = 0;
         let tempB = 0;
         let tempC = 0;
         let tempD = 0;
 
         // constants that could be stored in program memory (ROM)
-        const SIZE_X = 8;
-        const SIZE_Y = 16;
-        const PIXELS_ROW_FULL = 0xFF;  // adjust according to SIZE_X
-        const REPEAT_DELAY_SLOW = 30;
-        const REPEAT_DELAY_MEDIUM = 10;
-        const REPEAT_DELAY_FAST = 2;
-        const REPEAT_RATE_SLOW = 30;
-        const REPEAT_RATE_FAST = 2;
-        const AUTO_DOWN_INITIAL_THRESHOLD = 60;
-        const KEY_LEFT = 0b00000001;
-        const KEY_ROTATE = 0b00000010;
-        const KEY_NEW_GAME = 0b00000100;
-        const KEY_DOWN = 0b00001000;
-        const KEY_RIGHT = 0b00010000;
-        const TETROMINO_SHAPES_NUMBER = 7;
-
         const KEY_REPEAT_DELAY = [
             0,                      // unknown key
             REPEAT_DELAY_MEDIUM,    // 'left' key
@@ -145,45 +152,45 @@
             $ports.output[row] = value;
         }
 
-        function setPixel(x, y) {
-            tempA = SIZE_X - 1 - x;
+        function setPixel(spX, spY) {
+            tempA = DEFINE_SIZE_X_MINUS_ONE - spX;
             tempB = 1 << tempA;
-            tempC = getPixelsRow(y);
-            tempD = pixelBrushColor
+            tempC = getPixelsRow(spY);
+            tempD = pixelColor
                 ? tempC | tempB
                 : tempC & ~tempB;
 
-            setPixelsRow(y, tempD);
+            setPixelsRow(spY, tempD);
         }
 
         function getPixelsRow(row) {
             return $ports.output[row];
         }
 
-        function getPixel(x, y) {
-            if (x < 0 || y < 0 || x >= SIZE_X || y >= SIZE_Y) {
+        function getPixel(gpX, gpY) {
+            if (gpX < 0 || gpY < 0 || gpX >= DEFINE_SIZE_X || gpY >= DEFINE_SIZE_Y) {
                 return 1;
             }
 
-            tempA = SIZE_X - 1 - x;
+            tempA = DEFINE_SIZE_X_MINUS_ONE - gpX;
             tempB = 1 << tempA;
-            tempC = getPixelsRow(y) & tempB;
+            tempC = getPixelsRow(gpY) & tempB;
 
             return tempC ? 1 : 0;
         }
 
-        function getTetrominoPixel(x, y, rotation) {
+        function getTetrominoPixel(gtX, gtY, rotation) {
             tempA = (rotation & 1) << 2;
-            tempB = 7 - (x + tempA);
-            tempC = (tActiveShape << 3) + ((rotation >> 1) << 2) + y;
+            tempB = 7 - (gtX + tempA);
+            tempC = (tActiveShape << 3) + ((rotation >> 1) << 2) + gtY;
             tempD = TETROMINO_SHAPES[tempC] & (1 << tempB);
 
             return tempD ? 1 : 0;
         }
 
         function isNextTetrominoColliding() {
-            for (let y = 0; y < 4; y++) {
-                for (let x = 0; x < 4; x++) {
+            for (y = 0; y < 4; y++) {
+                for (x = 0; x < 4; x++) {
                     if (getTetrominoPixel(x, y, tRNext) && getPixel(tXNext + x, tYNext + y)) {
                         return 1;
                     }
@@ -194,8 +201,8 @@
         }
 
         function drawCurrentTetromino() {
-            for (let y = 0; y < 4; y++) {
-                for (let x = 0; x < 4; x++) {
+            for (y = 0; y < 4; y++) {
+                for (x = 0; x < 4; x++) {
                     if (getTetrominoPixel(x, y, tRCurrent)) {
                         setPixel(tXCurrent + x, tYCurrent + y);
                     }
@@ -224,7 +231,7 @@
         }
 
         function newGame() {
-            for (let y = 0; y < SIZE_Y; y++) {
+            for (y = 0; y < DEFINE_SIZE_Y; y++) {
                 setPixelsRow(y, 0);
             }
 
@@ -239,9 +246,9 @@
         }
 
         function findAndRemoveFullLines() {
-            for (let y = SIZE_Y - 1; y >= 0; y--) {
-                if (getPixelsRow(y) === PIXELS_ROW_FULL) {
-                    for (let yy = y; yy >= 1; yy--) {
+            for (y = DEFINE_SIZE_Y_MINUS_ONE; y >= 0; y--) {
+                if (getPixelsRow(y) === DEFINE_ROW_FULL) {
+                    for (yy = y; yy >= 1; yy--) {
                         setPixelsRow(yy, getPixelsRow(yy - 1));
                     }
                     setPixelsRow(0, 0);
@@ -253,9 +260,9 @@
         }
 
         function gameCore() {
-            pixelBrushColor = 0;
+            pixelColor = 0;
             drawCurrentTetromino();                                // remove current Tetromino from the board
-            pixelBrushColor = 1;
+            pixelColor = 1;
 
             if (isNextTetrominoColliding()) {
                 drawCurrentTetromino();                            // add current Tetromino back to the board
@@ -328,6 +335,9 @@
                 gameCore();
             }
         }
+        
+        function setup() {
+        }
 
         function loop60Hz() {
             readKey();
@@ -357,14 +367,16 @@
             outputSizeX;
             outputSizeY;
             ports;
+            setup;
             loop;
             frameCount = 0;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, ports, loop) {
+            constructor(inputKeys, outputSizeX, outputSizeY, ports, setup, loop) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
                 this.ports = ports;
+                this.setup = setup;
                 this.loop = loop;
             }
 
@@ -465,18 +477,19 @@
                 });
             }
 
-            main() {
+            run() {
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
 
+                this.setup();
                 requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
                 // setInterval(this.requestAnimationFrameHandler.bind(this), 100);
             }
         }
 
         const inputKeys = { ArrowLeft: '<', ArrowUp: 'R', Enter: 'NEW', ArrowDown: `\\/`, ArrowRight: '>' };
-        const simulationWrapper = new SimulationWrapper(inputKeys, SIZE_X, SIZE_Y, $ports, loop60Hz);
+        const simulationWrapper = new SimulationWrapper(inputKeys, DEFINE_SIZE_X, DEFINE_SIZE_Y, $ports, setup, loop60Hz);
     </script>
 
     <style>
@@ -577,7 +590,7 @@
     </style>
 </head>
 
-<body onload="simulationWrapper.main()">
+<body onload="simulationWrapper.run()">
 <div id="output"></div>
 <div id="input"></div>
 
