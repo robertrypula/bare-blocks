@@ -55,12 +55,12 @@
         let isGameInProgress = 0;
         let pixelColor = 0;
         let tActiveShape = 0;
-        let tXCurrent = 0;
-        let tYCurrent = 0;
-        let tRCurrent = 0;
-        let tXNext = 0;
-        let tYNext = 0;
-        let tRNext = 0;
+        let tCurrentX = 0;
+        let tCurrentY = 0;
+        let tCurrentR = 0;
+        let tNextX = 0;
+        let tNextY = 0;
+        let tNextR = 0;
         let key = 0;
         let keyRaw = 0;
         let keyRawPrevious = 0;
@@ -199,7 +199,7 @@
         function isNextTetrominoColliding() {
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y, tRNext) && getPixel(tXNext + x, tYNext + y)) {
+                    if (getTetrominoPixel(x, y, tNextR) && getPixel(tNextX + x, tNextY + y)) {
                         return 1;
                     }
                 }
@@ -211,31 +211,31 @@
         function drawCurrentTetromino() {
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y, tRCurrent)) {
-                        setPixel(tXCurrent + x, tYCurrent + y);
+                    if (getTetrominoPixel(x, y, tCurrentR)) {
+                        setPixel(tCurrentX + x, tCurrentY + y);
                     }
                 }
             }
         }
 
         function newCurrentTetromino() {
-            tXCurrent = DEFINE_NEW_TETROMINO_X;
-            tYCurrent = DEFINE_NEW_TETROMINO_Y;
-            tRCurrent = DEFINE_NEW_TETROMINO_ROTATION;
+            tCurrentX = DEFINE_NEW_TETROMINO_X;
+            tCurrentY = DEFINE_NEW_TETROMINO_Y;
+            tCurrentR = DEFINE_NEW_TETROMINO_ROTATION;
             tActiveShape = shapeRandomizer;
             waitForKeyChange = 1;
         }
 
         function setNextTetrominoToCurrent() {
-            tXNext = tXCurrent;
-            tYNext = tYCurrent;
-            tRNext = tRCurrent;
+            tNextX = tCurrentX;
+            tNextY = tCurrentY;
+            tNextR = tCurrentR;
         }
 
         function setCurrentTetrominoToNext() {
-            tXCurrent = tXNext;
-            tYCurrent = tYNext;
-            tRCurrent = tRNext;
+            tCurrentX = tNextX;
+            tCurrentY = tNextY;
+            tCurrentR = tNextR;
         }
 
         function newGame() {
@@ -331,13 +331,13 @@
             setNextTetrominoToCurrent();
 
             if (key === DEFINE_KEY_ROTATE) {
-                tRNext = (tRCurrent + 1) & 0x3;
+                tNextR = (tCurrentR + 1) & 0x3;
             } else if (key === DEFINE_KEY_RIGHT) {
-                tXNext = tXCurrent + 1;
+                tNextX = tCurrentX + 1;
             } else if (key === DEFINE_KEY_DOWN) {
-                tYNext = tYCurrent + 1;
+                tNextY = tCurrentY + 1;
             } else if (key === DEFINE_KEY_LEFT) {
-                tXNext = tXCurrent - 1;
+                tNextX = tCurrentX - 1;
             } else if (key === DEFINE_KEY_NEW_GAME) {
                 newGame();
             }
