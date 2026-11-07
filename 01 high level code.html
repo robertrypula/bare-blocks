@@ -22,8 +22,6 @@
           stuff like that. Thanks in advance! :)
         */
        
-        const $ports = { input: 0, output: [] };
-       
         // ---------------------------------------------------------------------------------------------------------
         // defines - find and replace in the code at the compillation time
         
@@ -49,6 +47,8 @@
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or registers
         
+        let input = [0];
+        let output = [];
         let isGameInProgress = 0;
         let pixelColor = 0;
         let tActiveShape = 0;
@@ -154,7 +154,7 @@
         ];
 
         function setPixelsRow(row, value) {
-            $ports.output[row] = value;
+            output[row] = value;
         }
 
         function setPixel(spX, spY) {
@@ -169,7 +169,7 @@
         }
 
         function getPixelsRow(row) {
-            return $ports.output[row];
+            return output[row];
         }
 
         function getPixel(gpX, gpY) {
@@ -269,22 +269,22 @@
 
         function gameCore() {
             pixelColor = 0;
-            drawCurrentTetromino();                                  // remove current Tetromino from the board
+            drawCurrentTetromino();                                // remove current Tetromino from the board
             pixelColor = 1;
 
             if (isNextTetrominoColliding()) {
-                drawCurrentTetromino();                              // add current Tetromino back to the board
+                drawCurrentTetromino();                            // add current Tetromino back to the board
 
                 if (key === DEFINE_KEY_DOWN) {
                     findAndRemoveFullLines();
                     newCurrentTetromino();
                     setNextTetrominoToCurrent();
                     isGameInProgress = !isNextTetrominoColliding();  // check if game is still running...
-                    drawCurrentTetromino();                          // ...and draw new tetromino
+                    drawCurrentTetromino();                        // ...and draw new tetromino
                 }
             } else {
-                setCurrentTetrominoToNext();                         // next becomes current...
-                drawCurrentTetromino();                              // ...and then we can draw it
+                setCurrentTetrominoToNext();                       // next becomes current...
+                drawCurrentTetromino();                            // ...and then we can draw it
             }
         }
 
@@ -304,7 +304,7 @@
         }
 
         function readKey() {
-            keyRaw = $ports.input;
+            keyRaw = input[0];
             findKeyIndex();
 
             if (keyRawPrevious === keyRaw) {
@@ -374,7 +374,8 @@
             inputKeys;
             outputSizeX;
             outputSizeY;
-            ports;
+            input;
+            output;
             setup;
             loop;
             desiredFPS;            
@@ -383,11 +384,12 @@
             frameTimeAccumulator = 0;
             frameCount = 0;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, ports, setup, loop, desiredFPS) {
+            constructor(inputKeys, outputSizeX, outputSizeY, input, output, setup, loop, desiredFPS) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
-                this.ports = ports;
+                this.input = input;
+                this.output = output;
                 this.setup = setup;
                 this.loop = loop;
                 this.desiredFPS = desiredFPS;
@@ -418,7 +420,7 @@
 
                 for (let y = 0; y < this.outputSizeY; y++) {
                     for (let x = 0; x < this.outputSizeX; x++) {
-                        const bit = this.ports.output[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
+                        const bit = this.output[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
 
                         outputPixelElements[y * this.outputSizeX + x].style.opacity = bit ? '1' : '0.05';
                     }
@@ -427,7 +429,7 @@
 
             renderInput() {
                 Object.keys(this.inputKeys).forEach((code, index) => {
-                    const isHigh = (this.ports.input >>> index) & 1;
+                    const isHigh = (this.input[0] >>> index) & 1;
                     const classList = document.querySelector(`#input div[code=${code}]`).classList;
 
                     isHigh ? classList.add('pressed') : classList.remove('pressed');
@@ -447,9 +449,9 @@
 
                 if (position !== -1) {
                     event.preventDefault();
-                    this.ports.input = isUp
-                        ? this.bitClear(this.ports.input, position)
-                        : this.bitSet(this.ports.input, position);
+                    this.input[0] = isUp
+                        ? this.bitClear(this.input[0], position)
+                        : this.bitSet(this.input[0], position);
                 }
             }
 
@@ -468,10 +470,10 @@
                 divElement.classList.add('clearfix');
                 outputElement.append(divElement);
 
-                if (this.ports.output.length != this.outputSizeY) {                
-                    this.ports.output.length = 0;
+                if (this.output.length != this.outputSizeY) {                
+                    this.output.length = 0;
                     for (let y = 0; y < this.outputSizeY; y++) {
-                        this.ports.output.push(0);
+                        this.output.push(0);
                     }
                 }
             }
@@ -520,12 +522,13 @@
                 ArrowLeft: '<', 
                 ArrowUp: 'R', 
                 Enter: 'NEW', 
-                ArrowDown: `\\/`,
+                ArrowDown: `\\/`, 
                 ArrowRight: '>' 
             },
             DEFINE_SIZE_X, 
             DEFINE_SIZE_Y, 
-            $ports,
+            input, 
+            output,
             setup, 
             loop60Hz, 
             60
