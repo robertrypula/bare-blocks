@@ -43,6 +43,9 @@
         const DEFINE_KEY_DOWN = 0b00001000;
         const DEFINE_KEY_RIGHT = 0b00010000;
         const DEFINE_TETROMINO_SHAPE_MAX = 7;
+        const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
+        const DEFINE_NEW_TETROMINO_Y = 0;
+        const DEFINE_NEW_TETROMINO_ROTATION = 0;
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or registers
@@ -216,9 +219,9 @@
         }
 
         function newCurrentTetromino() {
-            tXCurrent = 2;
-            tYCurrent = 0;
-            tRCurrent = 0;
+            tXCurrent = DEFINE_NEW_TETROMINO_X;
+            tYCurrent = DEFINE_NEW_TETROMINO_Y;
+            tRCurrent = DEFINE_NEW_TETROMINO_ROTATION;
             tActiveShape = shapeRandomizer;
             waitForKeyChange = 1;
         }
@@ -345,6 +348,7 @@
         }
         
         function setup() {
+            // newGame();    // it will always give same tetromino because shapeRandomizer is not running yet
         }
 
         function loop60Hz() {
