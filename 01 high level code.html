@@ -53,8 +53,9 @@
         let input = [0];
         let output = [];
         let isGameInProgress = 0;
+        let tShape = 0;
+        let tShapeRandomizer = 0;
         let pixelColor = 0;
-        let tActiveShape = 0;
         let tCurrentX = 0;
         let tCurrentY = 0;
         let tCurrentR = 0;
@@ -67,7 +68,6 @@
         let keyRepeatTimer = 0;
         let keyIndex = 0;
         let waitForKeyChange = 0;
-        let shapeRandomizer = 0;
         let autoDownTimer = 0;
         let autoDownThreshold = 0;
         let x = 0;
@@ -190,7 +190,7 @@
         function getTetrominoPixel(gtX, gtY, rotation) {
             tempA = (rotation & 1) << 2;
             tempB = 7 - (gtX + tempA);
-            tempC = (tActiveShape << 3) + ((rotation >> 1) << 2) + gtY;
+            tempC = (tShape << 3) + ((rotation >> 1) << 2) + gtY;
             tempD = ROM_TETROMINOS[tempC] & (1 << tempB);
 
             return tempD ? 1 : 0;
@@ -222,7 +222,7 @@
             tCurrentX = DEFINE_NEW_TETROMINO_X;
             tCurrentY = DEFINE_NEW_TETROMINO_Y;
             tCurrentR = DEFINE_NEW_TETROMINO_ROTATION;
-            tActiveShape = shapeRandomizer;
+            tShape = tShapeRandomizer;
             waitForKeyChange = 1;
         }
 
@@ -247,7 +247,7 @@
             setNextTetrominoToCurrent();
 
             isGameInProgress = 1;
-            shapeRandomizer = 0;
+            tShapeRandomizer = 0;
             autoDownTimer = 0;
             autoDownThreshold = DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME;
             waitForKeyChange = 0;
@@ -348,7 +348,7 @@
         }
         
         function setup() {
-            // newGame();    // it will always give same tetromino because shapeRandomizer is not running yet
+            // newGame();    // it will always give same tetromino because tShapeRandomizer is not running yet
         }
 
         function loop60Hz() {
@@ -365,10 +365,10 @@
             }
 
             autoDownTimer++;
-            shapeRandomizer++;
+            tShapeRandomizer++;
 
-            if (shapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
-                shapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
+            if (tShapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
+                tShapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
             }
         }
 
