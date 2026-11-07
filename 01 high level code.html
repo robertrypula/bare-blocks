@@ -13,16 +13,17 @@
           - this Tetris game was made for educational purposes
           - the game code (except simulation wrapper) has no JS syntactic sugar
           - no multiplication or division
-          - it's optimized for 8 bit machines (all variables could be int8_t)
+          - mostly global variables, very little stack variables
+          - it's optimized for 8 bit machines (all variables could be uint8_t)
           - you can easily port this code to any other language
 
           If you find the code useful please Star the project
           on GitHub - this really gives me a kick for making more
           stuff like that. Thanks in advance! :)
         */
-
+       
         const $ports = { input: 0, output: [] };
-        
+       
         // ---------------------------------------------------------------------------------------------------------
         // defines - find and replace in the code at the compillation time
         
@@ -37,6 +38,7 @@
         const DEFINE_REPEAT_RATE_SLOW = 30;
         const DEFINE_REPEAT_RATE_FAST = 2;
         const DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME = 60;
+        const DEFINE_AUTO_DOWN_THRESHOLD_MIN = 5;
         const DEFINE_KEY_LEFT = 0b00000001;
         const DEFINE_KEY_ROTATE = 0b00000010;
         const DEFINE_KEY_NEW_GAME = 0b00000100;
@@ -47,7 +49,7 @@
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or registers
         
-        let gameInProgress = 0;
+        let isGameInProgress = 0;
         let pixelColor = 0;
         let tActiveShape = 0;
         let tXCurrent = 0;
@@ -62,7 +64,7 @@
         let keyRepeatTimer = 0;
         let keyIndex = 0;
         let waitForKeyChange = 0;
-        let tetrominoRandomShape = 0;
+        let shapeRandomizer = 0;
         let autoDownTimer = 0;
         let autoDownThreshold = 0;
         let x = 0;
@@ -217,7 +219,7 @@
             tXCurrent = 2;
             tYCurrent = 0;
             tRCurrent = 0;
-            tActiveShape = tetrominoRandomShape;
+            tActiveShape = shapeRandomizer;
             waitForKeyChange = 1;
         }
 
@@ -241,8 +243,8 @@
             newCurrentTetromino();
             setNextTetrominoToCurrent();
 
-            gameInProgress = 1;
-            tetrominoRandomShape = 0;
+            isGameInProgress = 1;
+            shapeRandomizer = 0;
             autoDownTimer = 0;
             autoDownThreshold = DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME;
             waitForKeyChange = 0;
@@ -257,29 +259,32 @@
                     setPixelsRow(0, 0);
 
                     y++; // we have to check the same line again as pixels fell off one level "down"
-                    autoDownThreshold--;
+                    
+                    if (autoDownThreshold > DEFINE_AUTO_DOWN_THRESHOLD_MIN) {
+                        autoDownThreshold--;
+                    }
                 }
             }
         }
 
         function gameCore() {
             pixelColor = 0;
-            drawCurrentTetromino();                                // remove current Tetromino from the board
+            drawCurrentTetromino();                                  // remove current Tetromino from the board
             pixelColor = 1;
 
             if (isNextTetrominoColliding()) {
-                drawCurrentTetromino();                            // add current Tetromino back to the board
+                drawCurrentTetromino();                              // add current Tetromino back to the board
 
                 if (key === DEFINE_KEY_DOWN) {
                     findAndRemoveFullLines();
                     newCurrentTetromino();
                     setNextTetrominoToCurrent();
-                    gameInProgress = !isNextTetrominoColliding();  // check if game is still running...
-                    drawCurrentTetromino();                        // ...and draw new tetromino
+                    isGameInProgress = !isNextTetrominoColliding();  // check if game is still running...
+                    drawCurrentTetromino();                          // ...and draw new tetromino
                 }
             } else {
-                setCurrentTetrominoToNext();                       // next becomes current...
-                drawCurrentTetromino();                            // ...and then we can draw it
+                setCurrentTetrominoToNext();                         // next becomes current...
+                drawCurrentTetromino();                              // ...and then we can draw it
             }
         }
 
@@ -334,7 +339,7 @@
                 newGame();
             }
 
-            if (gameInProgress && key) {
+            if (isGameInProgress && key) {
                 gameCore();
             }
         }
@@ -356,10 +361,10 @@
             }
 
             autoDownTimer++;
-            tetrominoRandomShape++;
+            shapeRandomizer++;
 
-            if (tetrominoRandomShape >= DEFINE_TETROMINO_SHAPE_MAX) {
-                tetrominoRandomShape -= DEFINE_TETROMINO_SHAPE_MAX;
+            if (shapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
+                shapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
             }
         }
 
@@ -372,19 +377,35 @@
             ports;
             setup;
             loop;
+            desiredFPS;            
+            frameSingleTime;
+            frameLastTime = 0;
+            frameTimeAccumulator = 0;
             frameCount = 0;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, ports, setup, loop) {
+            constructor(inputKeys, outputSizeX, outputSizeY, ports, setup, loop, desiredFPS) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
                 this.ports = ports;
                 this.setup = setup;
                 this.loop = loop;
+                this.desiredFPS = desiredFPS;
+                
+                this.frameSingleTime = 1000 / desiredFPS;
             }
 
-            requestAnimationFrameHandler() {
-                this.loop();
+            requestAnimationFrameHandler(time) {
+                const delta = time - this.frameLastTime;
+                
+                this.frameLastTime = time;
+                this.frameTimeAccumulator += delta;
+
+                while (this.frameTimeAccumulator >= this.frameSingleTime) {
+                    this.loop();
+                    this.frameTimeAccumulator -= this.frameSingleTime;
+                }
+
                 this.renderOutput();
                 this.renderInput();
                 this.frameCount++;
@@ -447,9 +468,11 @@
                 divElement.classList.add('clearfix');
                 outputElement.append(divElement);
 
-                this.ports.output = [];
-                for (let y = 0; y < this.outputSizeY; y++) {
-                    this.ports.output.push(0);
+                if (this.ports.output.length != this.outputSizeY) {                
+                    this.ports.output.length = 0;
+                    for (let y = 0; y < this.outputSizeY; y++) {
+                        this.ports.output.push(0);
+                    }
                 }
             }
 
@@ -486,13 +509,27 @@
                 this.registerEvents();
 
                 this.setup();
+                
+                this.frameLastTime = performance.now();
                 requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
-                // setInterval(this.requestAnimationFrameHandler.bind(this), 100);
             }
         }
 
-        const inputKeys = { ArrowLeft: '<', ArrowUp: 'R', Enter: 'NEW', ArrowDown: `\\/`, ArrowRight: '>' };
-        const simulationWrapper = new SimulationWrapper(inputKeys, DEFINE_SIZE_X, DEFINE_SIZE_Y, $ports, setup, loop60Hz);
+        const simulationWrapper = new SimulationWrapper(
+            { 
+                ArrowLeft: '<', 
+                ArrowUp: 'R', 
+                Enter: 'NEW', 
+                ArrowDown: `\\/`,
+                ArrowRight: '>' 
+            },
+            DEFINE_SIZE_X, 
+            DEFINE_SIZE_Y, 
+            $ports,
+            setup, 
+            loop60Hz, 
+            60
+        );
     </script>
 
     <style>
@@ -576,6 +613,11 @@
 
             text-align: center;
             cursor: pointer;
+            
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
         }
 
         #input > div.pressed {
