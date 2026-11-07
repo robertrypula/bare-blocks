@@ -80,8 +80,8 @@
         let tNextY = 0;
         let tNextR = 0;
         let key = 0;
-        let keyRaw = 0;
-        let keyRawPrevious = 0;
+        let keypadSnapshot = 0;
+        let keypadSnapshotPrevious = 0;
         let keyRepeatTimer = 0;
         let keyIndex = 0;
         let waitForKeyChange = 0;
@@ -310,7 +310,7 @@
 
         function findKeyIndex() {
             keyIndex = 0;
-            tempA = keyRaw;
+            tempA = keypadSnapshot;
 
             while (tempA) {
                 keyIndex++;
@@ -324,24 +324,27 @@
         }
 
         function readKey() {
-            keyRaw = $inKeypad[0];
+            keypadSnapshot = $inKeypad[0];
             findKeyIndex();
 
-            if (keyRawPrevious === keyRaw) {
+            if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
 
-                if (keyRaw && !waitForKeyChange && keyRepeatTimer === 0) {
-                    key = keyRaw;
+                if (keypadSnapshot && !waitForKeyChange && keyRepeatTimer === 0) {
+                    key = keypadSnapshot;
                     keyRepeatTimer = ROM_KEY_REPEAT_RATE[keyIndex];
                 }
             } else {
-                key = keyRaw;
+                key = keypadSnapshot;
                 keyRepeatTimer = ROM_KEY_REPEAT_DELAY[keyIndex];
                 waitForKeyChange = 0;
             }
 
-            keyRepeatTimer--;
-            keyRawPrevious = keyRaw;
+            if (keyRepeatTimer) {
+                keyRepeatTimer--;
+            }
+            
+            keypadSnapshotPrevious = keypadSnapshot;
         }
 
         function processKey() {
