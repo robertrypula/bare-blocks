@@ -78,9 +78,9 @@
         let tCurrentX = 0;
         let tCurrentY = 0;
         let tCurrentR = 0;
-        let tNextX = 0;
-        let tNextY = 0;
-        let tNextR = 0;
+        let tTestX = 0;
+        let tTestY = 0;
+        let tTestR = 0;
         let key = 0;
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
@@ -212,13 +212,13 @@
             return tempC ? 1 : 0;
         }
 
-        function isNextTetrominoColliding() {
-            prepareTetrominoAddress(tNextR);
+        function isTestTetrominoColliding() {
+            prepareTetrominoAddress(tTestR);
             tempD = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y) && getPixel(tNextX + x, tNextY + y)) {
+                    if (getTetrominoPixel(x, y) && getPixel(tTestX + x, tTestY + y)) {
                         tempD = 1;
                     }
                 }
@@ -247,16 +247,16 @@
             waitForKeyChange = 1;
         }
 
-        function setNextTetrominoToCurrent() {
-            tNextX = tCurrentX;
-            tNextY = tCurrentY;
-            tNextR = tCurrentR;
+        function setTestTetrominoToCurrent() {
+            tTestX = tCurrentX;
+            tTestY = tCurrentY;
+            tTestR = tCurrentR;
         }
 
-        function setCurrentTetrominoToNext() {
-            tCurrentX = tNextX;
-            tCurrentY = tNextY;
-            tCurrentR = tNextR;
+        function setCurrentTetrominoToTest() {
+            tCurrentX = tTestX;
+            tCurrentY = tTestY;
+            tCurrentR = tTestR;
         }
 
         function prepareNewGame() {
@@ -265,7 +265,7 @@
             }
 
             newCurrentTetromino();
-            setNextTetrominoToCurrent();
+            setTestTetrominoToCurrent();
 
             isGameInProgress = 1;
             tShapeRandomizer = 0;
@@ -303,33 +303,33 @@
             drawCurrentTetromino();            // remove current Tetromino from the board
             pixelColor = 1;
 
-            if (isNextTetrominoColliding()) {
+            if (isTestTetrominoColliding()) {
                 drawCurrentTetromino();        // add current Tetromino back to the board
 
                 if (key === DEFINE_KEY_DOWN) {
                     findAndRemoveFullLines();
                     newCurrentTetromino();
-                    setNextTetrominoToCurrent();
-                    isGameInProgress = !isNextTetrominoColliding();  // check if game is still running...
+                    setTestTetrominoToCurrent();
+                    isGameInProgress = !isTestTetrominoColliding();  // check if game is still running...
                     drawCurrentTetromino();                          // ...and draw new tetromino
                 }
             } else {
-                setCurrentTetrominoToNext();                         // next becomes current...
+                setCurrentTetrominoToTest();                         // next becomes current...
                 drawCurrentTetromino();                              // ...and then we can draw it
             }
         }
         
         function processKey() {
-            setNextTetrominoToCurrent();
+            setTestTetrominoToCurrent();
 
             if (key === DEFINE_KEY_ROTATE) {
-                tNextR = (tCurrentR + 1) & 0x3;
+                tTestR = (tCurrentR + 1) & 0x3;
             } else if (key === DEFINE_KEY_RIGHT) {
-                tNextX = tCurrentX + 1;
+                tTestX = tCurrentX + 1;
             } else if (key === DEFINE_KEY_DOWN) {
-                tNextY = tCurrentY + 1;
+                tTestY = tCurrentY + 1;
             } else if (key === DEFINE_KEY_LEFT) {
-                tNextX = tCurrentX - 1;
+                tTestX = tCurrentX - 1;
             } else if (key === DEFINE_KEY_NEW_GAME) {
                 prepareNewGame();
             }
