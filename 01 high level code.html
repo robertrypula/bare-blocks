@@ -75,12 +75,9 @@
         let tBitOffset = 0; 
         let tBaseIndex = 0; 
         let pixelColor = 0;
-        let tCurrentX = 0;
-        let tCurrentY = 0;
-        let tCurrentR = 0;
-        let tTestX = 0;
-        let tTestY = 0;
-        let tTestR = 0;
+        let tX = 0;
+        let tY = 0;
+        let tR = 0;
         let key = 0;
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
@@ -212,13 +209,13 @@
             return tempC ? 1 : 0;
         }
 
-        function isTestTetrominoColliding() {
-            prepareTetrominoAddress(tTestR);
+        function isTetrominoColliding() {
+            prepareTetrominoAddress(tR);
             tempD = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y) && getPixel(tTestX + x, tTestY + y)) {
+                    if (getTetrominoPixel(x, y) && getPixel(tX + x, tY + y)) {
                         tempD = 1;
                     }
                 }
@@ -227,45 +224,33 @@
             return tempD;
         }
 
-        function drawCurrentTetromino() {
-            prepareTetrominoAddress(tCurrentR);
+        function drawTetromino() {
+            prepareTetrominoAddress(tR);
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
                     if (getTetrominoPixel(x, y)) {
-                        setPixel(tCurrentX + x, tCurrentY + y);
+                        setPixel(tX + x, tY + y);
                     }
                 }
             }
         }
 
-        function newCurrentTetromino() {
-            tCurrentX = DEFINE_NEW_TETROMINO_X;
-            tCurrentY = DEFINE_NEW_TETROMINO_Y;
-            tCurrentR = DEFINE_NEW_TETROMINO_ROTATION;
+        function newTetromino() {
+            tX = DEFINE_NEW_TETROMINO_X;
+            tY = DEFINE_NEW_TETROMINO_Y;
+            tR = DEFINE_NEW_TETROMINO_ROTATION;
             tShape = tShapeRandomizer;
             waitForKeyChange = 1;
         }
 
-        function setTestTetrominoToCurrent() {
-            tTestX = tCurrentX;
-            tTestY = tCurrentY;
-            tTestR = tCurrentR;
-        }
-
-        function setCurrentTetrominoToTest() {
-            tCurrentX = tTestX;
-            tCurrentY = tTestY;
-            tCurrentR = tTestR;
-        }
 
         function prepareNewGame() {
             for (y = 0; y < DEFINE_SIZE_Y; y++) {
                 $outDisplayRows[y] = 0;
             }
 
-            newCurrentTetromino();
-            setTestTetrominoToCurrent();
+            newTetromino();
 
             isGameInProgress = 1;
             tShapeRandomizer = 0;
@@ -298,6 +283,62 @@
             }
         }
 
+        function gameCore() {
+            pixelColor = 1;
+
+            if (isTetrominoColliding()) {
+                // UNDO
+                if (key === DEFINE_KEY_ROTATE) {
+                    tR = (tR - 1) & 0x3;
+                } else if (key === DEFINE_KEY_RIGHT) {
+                    tX--;
+                } else if (key === DEFINE_KEY_DOWN) {
+                    tY--;
+                } else if (key === DEFINE_KEY_LEFT) {
+                    tX++;
+                }
+
+                drawTetromino(); 
+
+                if (key === DEFINE_KEY_DOWN) {
+                    findAndRemoveFullLines();
+                    newTetromino();
+                    
+                    isGameInProgress = !isTetrominoColliding();  
+                    drawTetromino();                          
+                }
+            } else {
+                drawTetromino(); 
+            }
+        }
+        
+        function processKey() {
+            if (key === DEFINE_KEY_NEW_GAME) {
+                prepareNewGame();
+            }
+
+            if (isGameInProgress && key) {
+                pixelColor = 0;
+                drawTetromino();
+
+                // MOVE
+                if (key === DEFINE_KEY_ROTATE) {
+                    tR = (tR + 1) & 0x3;
+                } else if (key === DEFINE_KEY_RIGHT) {
+                    tX++;
+                } else if (key === DEFINE_KEY_DOWN) {
+                    tY++;
+                } else if (key === DEFINE_KEY_LEFT) {
+                    tX--;
+                }
+
+                gameCore();
+            }
+        }
+        
+        /*
+            OLD FUNCTIONS
+        
         function gameCore() {
             pixelColor = 0;
             drawCurrentTetromino();            // remove current Tetromino from the board
@@ -338,8 +379,10 @@
                 gameCore();
             }
         }
+        */
 
         function getKeyIndex() {
+            // TODO most probably we need to filter out multiple key pressed
             tempA = keypadSnapshot;
             tempB = 0;
 
