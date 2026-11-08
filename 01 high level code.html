@@ -282,44 +282,6 @@
                 y--;
             }
         }
-
-        /*
-            OLD FUNCTIONS
-        function gameCoreMove() {
-            if (key === DEFINE_KEY_ROTATE) {
-                tR = (tR + 1) & 0x3;
-            } else if (key === DEFINE_KEY_RIGHT) {
-                tX++;
-            } else if (key === DEFINE_KEY_DOWN) {
-                tY++;
-            } else if (key === DEFINE_KEY_LEFT) {
-                tX--;
-            }
-        }
-
-        function gameCoreUndo() {
-            if (key === DEFINE_KEY_ROTATE) {
-                tR = (tR - 1) & 0x3;
-            } else if (key === DEFINE_KEY_RIGHT) {
-                tX--;
-            } else if (key === DEFINE_KEY_DOWN) {
-                tY--;
-            } else if (key === DEFINE_KEY_LEFT) {
-                tX++;
-            }
-        }
-
-        function gameCoreDownDetection() {
-            if (key === DEFINE_KEY_DOWN) {
-                drawTetromino(); 
-                
-                findAndRemoveFullLines();
-                newTetromino();
-                
-                isGameInProgress = !isTetrominoColliding();  
-            }
-        }
-        */
         
         function actionRotate() {
             tR = (tR + 1) & 0x3;
@@ -384,51 +346,6 @@
                 drawTetromino();
             }
         }
-        
-        /*
-            OLD FUNCTIONS
-        
-        function gameCore() {
-            pixelColor = 0;
-            drawCurrentTetromino();            // remove current Tetromino from the board
-            pixelColor = 1;
-
-            if (isTestTetrominoColliding()) {
-                drawCurrentTetromino();        // add current Tetromino back to the board
-
-                if (key === DEFINE_KEY_DOWN) {
-                    findAndRemoveFullLines();
-                    newCurrentTetromino();
-                    setTestTetrominoToCurrent();
-                    isGameInProgress = !isTestTetrominoColliding();  // check if game is still running...
-                    drawCurrentTetromino();                          // ...and draw new tetromino
-                }
-            } else {
-                setCurrentTetrominoToTest();                         // next becomes current...
-                drawCurrentTetromino();                              // ...and then we can draw it
-            }
-        }
-        
-        function processKey() {
-            setTestTetrominoToCurrent();
-
-            if (key === DEFINE_KEY_ROTATE) {
-                tTestR = (tCurrentR + 1) & 0x3;
-            } else if (key === DEFINE_KEY_RIGHT) {
-                tTestX = tCurrentX + 1;
-            } else if (key === DEFINE_KEY_DOWN) {
-                tTestY = tCurrentY + 1;
-            } else if (key === DEFINE_KEY_LEFT) {
-                tTestX = tCurrentX - 1;
-            } else if (key === DEFINE_KEY_NEW_GAME) {
-                prepareNewGame();
-            }
-
-            if (isGameInProgress && key) {
-                gameCore();
-            }
-        }
-        */
 
         function getKeyIndex() {
             // TODO most probably we need to filter out multiple key pressed
