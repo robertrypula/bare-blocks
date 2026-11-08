@@ -175,23 +175,15 @@
             0b00000000
         ];
 
-        function setPixelsRow(row, value) {
-            $outDisplayRows[row] = value;
-        }
-
         function setPixel(spX, spY) {
             tempA = DEFINE_SIZE_X_MINUS_ONE - spX;
             tempB = 1 << tempA;
-            tempC = getPixelsRow(spY);
+            tempC = $outDisplayRows[spY];
             tempD = pixelColor
                 ? tempC | tempB
                 : tempC & ~tempB;
 
-            setPixelsRow(spY, tempD);
-        }
-
-        function getPixelsRow(row) {
-            return $outDisplayRows[row];
+            $outDisplayRows[spY] = tempD;
         }
 
         function getPixel(gpX, gpY) {
@@ -201,7 +193,7 @@
 
             tempA = DEFINE_SIZE_X_MINUS_ONE - gpX;
             tempB = 1 << tempA;
-            tempC = getPixelsRow(gpY) & tempB;
+            tempC = $outDisplayRows[gpY] & tempB;
 
             return tempC ? 1 : 0;
         }
@@ -268,7 +260,7 @@
 
         function prepareNewGame() {
             for (y = 0; y < DEFINE_SIZE_Y; y++) {
-                setPixelsRow(y, 0);
+                $outDisplayRows[y] = 0;
             }
 
             newCurrentTetromino();
@@ -285,7 +277,7 @@
             y = DEFINE_SIZE_Y_MINUS_ONE;
             
             for (yy = DEFINE_SIZE_Y_MINUS_ONE; yy >= 0; yy--) {
-                tempA = getPixelsRow(yy);
+                tempA = $outDisplayRows[yy];
                 
                 if (tempA === DEFINE_ROW_FULL) {
                     if (autoDownThreshold > DEFINE_AUTO_DOWN_THRESHOLD_MIN) {
@@ -293,14 +285,14 @@
                     }
                 } else {
                     if (yy !== y) {
-                        setPixelsRow(y, tempA);
+                        $outDisplayRows[y] = tempA;
                     }
                     y--;
                 }
             }
             
             while (y >= 0) {
-                setPixelsRow(y, 0);
+                $outDisplayRows[y] = 0;
                 y--;
             }
         }
