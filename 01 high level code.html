@@ -283,34 +283,41 @@
             }
         }
 
-        function gameCore() {
-            pixelColor = 1;
-
-            if (isTetrominoColliding()) {
-                // UNDO
-                if (key === DEFINE_KEY_ROTATE) {
-                    tR = (tR - 1) & 0x3;
-                } else if (key === DEFINE_KEY_RIGHT) {
-                    tX--;
-                } else if (key === DEFINE_KEY_DOWN) {
-                    tY--;
-                } else if (key === DEFINE_KEY_LEFT) {
-                    tX++;
-                }
-
-                if (key === DEFINE_KEY_DOWN) {
-                    drawTetromino(); 
-                    
-                    findAndRemoveFullLines();
-                    newTetromino();
-                    
-                    isGameInProgress = !isTetrominoColliding();  
-                }
+        function gameCoreMove() {
+            if (key === DEFINE_KEY_ROTATE) {
+                tR = (tR + 1) & 0x3;
+            } else if (key === DEFINE_KEY_RIGHT) {
+                tX++;
+            } else if (key === DEFINE_KEY_DOWN) {
+                tY++;
+            } else if (key === DEFINE_KEY_LEFT) {
+                tX--;
             }
-            
-            drawTetromino();
         }
-        
+
+        function gameCoreUndo() {
+            if (key === DEFINE_KEY_ROTATE) {
+                tR = (tR - 1) & 0x3;
+            } else if (key === DEFINE_KEY_RIGHT) {
+                tX--;
+            } else if (key === DEFINE_KEY_DOWN) {
+                tY--;
+            } else if (key === DEFINE_KEY_LEFT) {
+                tX++;
+            }
+        }
+
+        function gameCoreDownDetection() {
+            if (key === DEFINE_KEY_DOWN) {
+                drawTetromino(); 
+                
+                findAndRemoveFullLines();
+                newTetromino();
+                
+                isGameInProgress = !isTetrominoColliding();  
+            }
+        }
+
         function processKey() {
             if (key === DEFINE_KEY_NEW_GAME) {
                 prepareNewGame();
@@ -322,19 +329,16 @@
             if (isGameInProgress && key) {
                 pixelColor = 0;
                 drawTetromino();
+                pixelColor = 1;
 
-                // MOVE
-                if (key === DEFINE_KEY_ROTATE) {
-                    tR = (tR + 1) & 0x3;
-                } else if (key === DEFINE_KEY_RIGHT) {
-                    tX++;
-                } else if (key === DEFINE_KEY_DOWN) {
-                    tY++;
-                } else if (key === DEFINE_KEY_LEFT) {
-                    tX--;
+                gameCoreMove();
+
+                if (isTetrominoColliding()) {
+                    gameCoreUndo();
+                    gameCoreDownDetection();
                 }
-
-                gameCore();
+                
+                drawTetromino();
             }
         }
         
