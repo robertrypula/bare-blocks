@@ -339,12 +339,12 @@
             }
         }
 
-        function findKeyIndex() {
-            keyIndex = 0;
+        function getKeyIndex() {
             tempA = keypadSnapshot;
+            tempB = 0;
 
             while (tempA) {
-                keyIndex++;
+                tempB++;
 
                 if (tempA === 1) {
                     break;
@@ -352,11 +352,13 @@
 
                 tempA = tempA >> 1;
             }
+            
+            return tempB;
         }
 
         function readKey() {
             keypadSnapshot = $inKeypad[0];
-            findKeyIndex();
+            keyIndex = getKeyIndex();         // TODO keyIndex can be passed via tempB to save RAM
 
             if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
