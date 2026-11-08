@@ -42,6 +42,7 @@
         const DEFINE_KEY_RIGHT = 3;
         const DEFINE_KEY_ROTATE = 4;
         const DEFINE_KEY_NEW_GAME = 5;
+        const DEFINE_KEYPAD_BITS = 5;
         const DEFINE_TETROMINO_SHAPE_MAX = 7;
         const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_TETROMINO_Y = 0;
@@ -347,27 +348,38 @@
             }
         }
 
-        function getKeyIndex() {
-            // TODO most probably we need to filter out multiple key pressed
+        function takeKeypadSnapshotSingleKey() {
+            keypadSnapshot = $inKeypad[0];
+            
+            if (keypadSnapshot > 0) {
+                tempA = keypadSnapshot - 1;
+                tempB = keypadSnapshot & tempA;
+                
+                if (tempB !== 0) {
+                    keypadSnapshot = 0; 
+                }
+            }
+        }
+
+        function findKeyIndex() {
             tempA = keypadSnapshot;
             tempB = 0;
+            keyIndex = 0;
 
-            while (tempA) {
+            while (tempB < DEFINE_KEYPAD_BITS) {
                 tempB++;
 
-                if (tempA === 1) {
-                    break;
+                if (tempA & 1) {
+                    keyIndex = tempB;
                 }
 
                 tempA = tempA >> 1;
             }
-            
-            return tempB;
         }
 
         function readKey() {
-            keypadSnapshot = $inKeypad[0];
-            keyIndex = getKeyIndex();         // TODO keyIndex can be passed via tempB to save RAM
+            takeKeypadSnapshotSingleKey();
+            findKeyIndex();         // TODO later the keyIndex can be passed via tempC to save RAM
 
             if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
@@ -407,6 +419,8 @@
             readKey();
             processKey();
 
+            // TODO: after game over the logic still works
+            // TODO: timer should go down to 0, same as in keyRepeatTimer
             if (autoDownTimer >= autoDownThreshold) {
                 autoDownTimer = 0;
 
