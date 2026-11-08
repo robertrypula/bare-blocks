@@ -318,6 +318,26 @@
                 drawCurrentTetromino();                              // ...and then we can draw it
             }
         }
+        
+        function processKey() {
+            setNextTetrominoToCurrent();
+
+            if (key === DEFINE_KEY_ROTATE) {
+                tNextR = (tCurrentR + 1) & 0x3;
+            } else if (key === DEFINE_KEY_RIGHT) {
+                tNextX = tCurrentX + 1;
+            } else if (key === DEFINE_KEY_DOWN) {
+                tNextY = tCurrentY + 1;
+            } else if (key === DEFINE_KEY_LEFT) {
+                tNextX = tCurrentX - 1;
+            } else if (key === DEFINE_KEY_NEW_GAME) {
+                prepareNewGame();
+            }
+
+            if (isGameInProgress && key) {
+                gameCore();
+            }
+        }
 
         function findKeyIndex() {
             keyIndex = 0;
@@ -356,26 +376,6 @@
             }
             
             keypadSnapshotPrevious = keypadSnapshot;
-        }
-
-        function processKey() {
-            setNextTetrominoToCurrent();
-
-            if (key === DEFINE_KEY_ROTATE) {
-                tNextR = (tCurrentR + 1) & 0x3;
-            } else if (key === DEFINE_KEY_RIGHT) {
-                tNextX = tCurrentX + 1;
-            } else if (key === DEFINE_KEY_DOWN) {
-                tNextY = tCurrentY + 1;
-            } else if (key === DEFINE_KEY_LEFT) {
-                tNextX = tCurrentX - 1;
-            } else if (key === DEFINE_KEY_NEW_GAME) {
-                prepareNewGame();
-            }
-
-            if (isGameInProgress && key) {
-                gameCore();
-            }
         }
         
         function triggerKeyNewGame() {
