@@ -37,11 +37,11 @@
         const DEFINE_REPEAT_RATE_FAST = 2;
         const DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME = 60;
         const DEFINE_AUTO_DOWN_THRESHOLD_MIN = 5;
-        const DEFINE_KEY_LEFT = 1;
-        const DEFINE_KEY_ROTATE = 2;
-        const DEFINE_KEY_NEW_GAME = 3;
-        const DEFINE_KEY_DOWN = 4;
-        const DEFINE_KEY_RIGHT = 5;
+        const DEFINE_KEY_DOWN = 1;
+        const DEFINE_KEY_LEFT = 2;
+        const DEFINE_KEY_RIGHT = 3;
+        const DEFINE_KEY_ROTATE = 4;
+        const DEFINE_KEY_NEW_GAME = 5;
         const DEFINE_TETROMINO_SHAPE_MAX = 7;
         const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_TETROMINO_Y = 0;
@@ -102,19 +102,19 @@
         
         const ROM_KEY_REPEAT_DELAY = [
             0,                             // unknown key
+            DEFINE_REPEAT_DELAY_FAST,      // 'down' key
             DEFINE_REPEAT_DELAY_MEDIUM,    // 'left' key
+            DEFINE_REPEAT_DELAY_MEDIUM,    // 'right' key
             DEFINE_REPEAT_DELAY_SLOW,      // 'rotate' key
             DEFINE_REPEAT_DELAY_SLOW,      // 'new game' key
-            DEFINE_REPEAT_DELAY_FAST,      // 'down' key
-            DEFINE_REPEAT_DELAY_MEDIUM,    // 'right' key
         ];
         const ROM_KEY_REPEAT_RATE = [
             0,                             // unknown key
+            DEFINE_REPEAT_RATE_FAST,       // 'down' key
             DEFINE_REPEAT_RATE_FAST,       // 'left' key
+            DEFINE_REPEAT_RATE_FAST,       // 'right' key
             DEFINE_REPEAT_RATE_SLOW,       // 'rotate' key
             DEFINE_REPEAT_RATE_SLOW,       // 'new game' key
-            DEFINE_REPEAT_RATE_FAST,       // 'down' key
-            DEFINE_REPEAT_RATE_FAST,       // 'right' key
         ];
         const ROM_TETROMINOS = [
             0b00000100, // 0: 'I' shape
@@ -472,9 +472,9 @@
             }
 
             renderInput() {
-                Object.keys(this.inputKeys).forEach((code, index) => {
-                    const isHigh = (this.inKeypad[0] >>> index) & 1;
-                    const classList = document.querySelector(`#input div[code=${code}]`).classList;
+                this.inputKeys.forEach((keyDefinition) => {
+                    const isHigh = (this.inKeypad[0] >>> keyDefinition.bit) & 1;
+                    const classList = document.querySelector(`#input div[code="${keyDefinition.code}"]`).classList;
 
                     isHigh ? classList.add('pressed') : classList.remove('pressed');
                 });
@@ -489,13 +489,13 @@
             }
 
             inputHandler(event, code, isUp) {
-                const position = Object.keys(this.inputKeys).indexOf(code);
+                const keyDefinition = this.inputKeys.find(key => key.code === code);
 
-                if (position !== -1) {
+                if (keyDefinition) {
                     event.preventDefault();
                     this.inKeypad[0] = isUp
-                        ? this.bitClear(this.inKeypad[0], position)
-                        : this.bitSet(this.inKeypad[0], position);
+                        ? this.bitClear(this.inKeypad[0], keyDefinition.bit)
+                        : this.bitSet(this.inKeypad[0], keyDefinition.bit);
                 }
             }
 
@@ -525,11 +525,11 @@
             createHTMLElementsInput() {
                 const inputElement = document.getElementById('input');
 
-                Object.keys(this.inputKeys).forEach((code) => {
+                this.inputKeys.forEach((keyDefinition) => {
                     const inputKeyElement = document.createElement('div');
 
-                    inputKeyElement.setAttribute('code', code);
-                    inputKeyElement.innerHTML = this.inputKeys[code];
+                    inputKeyElement.setAttribute('code', keyDefinition.code);
+                    inputKeyElement.innerHTML = keyDefinition.label;
 
                     inputElement.append(inputKeyElement);
                 });
@@ -562,16 +562,16 @@
         }
 
         const simulationWrapper = new SimulationWrapper(
-            { 
-                ArrowLeft: '<', 
-                ArrowUp: 'R', 
-                Enter: 'NEW', 
-                ArrowDown: `\\/`, 
-                ArrowRight: '>' 
-            },
+            [ 
+                { code: 'ArrowLeft',  label: '<',    bit: 1 }, // DEFINE_KEY_LEFT = 2
+                { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
+                { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
+                { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
+                { code: 'ArrowRight', label: '>',    bit: 2 }  // DEFINE_KEY_RIGHT = 3
+            ],
             DEFINE_SIZE_X, 
             DEFINE_SIZE_Y, 
-            $inKeypad, 
+            $inKeypad,
             $outDisplayRows,
             $setup, 
             $loop60Hz,
