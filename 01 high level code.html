@@ -282,19 +282,26 @@
         }
 
         function findAndRemoveFullLines() {
-            for (y = DEFINE_SIZE_Y_MINUS_ONE; y >= 0; y--) {
-                if (getPixelsRow(y) === DEFINE_ROW_FULL) {
-                    for (yy = y; yy >= 1; yy--) {
-                        setPixelsRow(yy, getPixelsRow(yy - 1));
-                    }
-                    setPixelsRow(0, 0);
-
-                    y++; // we have to check the same line again as pixels fell off one level "down"
-                    
+            y = DEFINE_SIZE_Y_MINUS_ONE;
+            
+            for (yy = DEFINE_SIZE_Y_MINUS_ONE; yy >= 0; yy--) {
+                tempA = getPixelsRow(yy);
+                
+                if (tempA === DEFINE_ROW_FULL) {
                     if (autoDownThreshold > DEFINE_AUTO_DOWN_THRESHOLD_MIN) {
                         autoDownThreshold--;
                     }
+                } else {
+                    if (yy !== y) {
+                        setPixelsRow(y, tempA);
+                    }
+                    y--;
                 }
+            }
+            
+            while (y >= 0) {
+                setPixelsRow(y, 0);
+                y--;
             }
         }
 
