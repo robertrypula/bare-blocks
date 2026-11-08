@@ -214,16 +214,17 @@
 
         function isNextTetrominoColliding() {
             prepareTetrominoAddress(tNextR);
+            tempD = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
                     if (getTetrominoPixel(x, y) && getPixel(tNextX + x, tNextY + y)) {
-                        return 1;
+                        tempD = 1;
                     }
                 }
             }
 
-            return 0;
+            return tempD;
         }
 
         function drawCurrentTetromino() {
