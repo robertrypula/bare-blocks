@@ -37,11 +37,11 @@
         const DEFINE_REPEAT_RATE_FAST = 2;
         const DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME = 60;
         const DEFINE_AUTO_DOWN_THRESHOLD_MIN = 5;
-        const DEFINE_KEY_LEFT = 0b00000001;
-        const DEFINE_KEY_ROTATE = 0b00000010;
-        const DEFINE_KEY_NEW_GAME = 0b00000100;
-        const DEFINE_KEY_DOWN = 0b00001000;
-        const DEFINE_KEY_RIGHT = 0b00010000;
+        const DEFINE_KEY_LEFT = 1;
+        const DEFINE_KEY_ROTATE = 2;
+        const DEFINE_KEY_NEW_GAME = 3;
+        const DEFINE_KEY_DOWN = 4;
+        const DEFINE_KEY_RIGHT = 5;
         const DEFINE_TETROMINO_SHAPE_MAX = 7;
         const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_TETROMINO_Y = 0;
@@ -331,11 +331,11 @@
                 key = 0;
 
                 if (keypadSnapshot && !waitForKeyChange && keyRepeatTimer === 0) {
-                    key = keypadSnapshot;
+                    key = keyIndex;
                     keyRepeatTimer = ROM_KEY_REPEAT_RATE[keyIndex];
                 }
             } else {
-                key = keypadSnapshot;
+                key = keyIndex;
                 keyRepeatTimer = ROM_KEY_REPEAT_DELAY[keyIndex];
                 waitForKeyChange = 0;
             }
