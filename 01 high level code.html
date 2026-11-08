@@ -283,6 +283,8 @@
             }
         }
 
+        /*
+            OLD FUNCTIONS
         function gameCoreMove() {
             if (key === DEFINE_KEY_ROTATE) {
                 tR = (tR + 1) & 0x3;
@@ -317,6 +319,44 @@
                 isGameInProgress = !isTetrominoColliding();  
             }
         }
+        */
+        
+        function actionRotate() {
+            tR = (tR + 1) & 0x3;
+            
+            if (isTetrominoColliding()) {
+                tR = (tR - 1) & 0x3;
+            }
+        }
+
+        function actionRight() {
+            tX++;
+            
+            if (isTetrominoColliding()) {
+                tX--;
+            }
+        }
+
+        function actionLeft() {
+            tX--;
+            
+            if (isTetrominoColliding()) {
+                tX++;
+            }
+        }
+
+        function actionDown() {
+            tY++;
+            
+            if (isTetrominoColliding()) {
+                tY--;
+                drawTetromino(); 
+                
+                findAndRemoveFullLines();
+                newTetromino();
+                isGameInProgress = !isTetrominoColliding();  
+            }
+        }
 
         function processKey() {
             if (key === DEFINE_KEY_NEW_GAME) {
@@ -329,13 +369,16 @@
             if (isGameInProgress && key) {
                 pixelColor = 0;
                 drawTetromino();
-                pixelColor = 1;
-
-                gameCoreMove();
-
-                if (isTetrominoColliding()) {
-                    gameCoreUndo();
-                    gameCoreDownDetection();
+                pixelColor = 1; 
+                
+                if (key === DEFINE_KEY_ROTATE) {
+                    actionRotate();
+                } else if (key === DEFINE_KEY_RIGHT) {
+                    actionRight();
+                } else if (key === DEFINE_KEY_LEFT) {
+                    actionLeft();
+                } else if (key === DEFINE_KEY_DOWN) {
+                    actionDown();
                 }
                 
                 drawTetromino();
