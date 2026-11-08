@@ -72,6 +72,8 @@
         let isGameInProgress = 0;
         let tShape = 0;
         let tShapeRandomizer = 0;
+        let tBitOffset = 0; 
+        let tBaseIndex = 0; 
         let pixelColor = 0;
         let tCurrentX = 0;
         let tCurrentY = 0;
@@ -203,20 +205,27 @@
 
             return tempC ? 1 : 0;
         }
+        
+        function prepareTetrominoAddress(rot) {
+            tempA = (rot & 1) << 2;
+            tBitOffset = tempA; 
+            tBaseIndex = (tShape << 3) + ((rot >> 1) << 2); 
+        }
 
-        function getTetrominoPixel(gtX, gtY, rotation) {
-            tempA = (rotation & 1) << 2;
-            tempB = 7 - (gtX + tempA);
-            tempC = (tShape << 3) + ((rotation >> 1) << 2) + gtY;
-            tempD = ROM_TETROMINOS[tempC] & (1 << tempB);
+        function getTetrominoPixel(gtX, gtY) {
+            tempA = tBaseIndex + gtY; 
+            tempB = 7 - (gtX + tBitOffset);
+            tempC = ROM_TETROMINOS[tempA] & (1 << tempB);
 
-            return tempD ? 1 : 0;
+            return tempC ? 1 : 0;
         }
 
         function isNextTetrominoColliding() {
+            prepareTetrominoAddress(tNextR);
+        
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y, tNextR) && getPixel(tNextX + x, tNextY + y)) {
+                    if (getTetrominoPixel(x, y) && getPixel(tNextX + x, tNextY + y)) {
                         return 1;
                     }
                 }
@@ -226,9 +235,11 @@
         }
 
         function drawCurrentTetromino() {
+            prepareTetrominoAddress(tCurrentR);
+            
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y, tCurrentR)) {
+                    if (getTetrominoPixel(x, y)) {
                         setPixel(tCurrentX + x, tCurrentY + y);
                     }
                 }
