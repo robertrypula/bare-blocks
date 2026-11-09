@@ -30,6 +30,7 @@
         const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
         const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
+        const DEFINE_ROW_EMPTY = 0;
         const DEFINE_REPEAT_DELAY_SLOW = 30;
         const DEFINE_REPEAT_DELAY_MEDIUM = 10;
         const DEFINE_REPEAT_DELAY_FAST = 2;
@@ -262,7 +263,7 @@
             }
             
             while (y >= 0) {
-                $display[y] = 0;
+                $display[y] = DEFINE_ROW_EMPTY;
                 y--;
             }
         }
@@ -277,7 +278,7 @@
 
         function actionNewGame() {
             for (y = 0; y < DEFINE_SIZE_Y; y++) {
-                $display[y] = 0;
+                $display[y] = DEFINE_ROW_EMPTY;
             }
 
             newTetromino();
