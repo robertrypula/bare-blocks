@@ -91,7 +91,6 @@
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
         let key = 0;
-        let keyIndex = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
@@ -353,7 +352,7 @@
             }
         }
 
-        function takeKeypadSnapshotSingleKey() {
+        function updateKeypadSnapshot() {
             keypadSnapshot = $keypad[0];
             
             if (keypadSnapshot > 0) {
@@ -361,41 +360,40 @@
                 tempB = keypadSnapshot & tempA;
                 
                 if (tempB !== 0) {
-                    keypadSnapshot = 0; 
+                    keypadSnapshot = 0;   // reset when more than one key is pressed
                 }
             }
         }
 
-        function findKeyIndex() {
+        function getKeyNumber() {
             tempA = keypadSnapshot;
-            tempB = 0;
-            keyIndex = 0;
+            tempResultA = 0;
 
-            while (tempB < DEFINE_KEYPAD_BITS) {
-                tempB++;
-
+            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
                 if (tempA & 1) {
-                    keyIndex = tempB;
+                    tempResultA = tempB;
                 }
 
                 tempA = tempA >> 1;
             }
+            
+            return tempResultA;
         }
 
-        function readKey() {
-            takeKeypadSnapshotSingleKey();
-            findKeyIndex();         // TODO later the keyIndex can be passed via tempC to save RAM
+        function processKeypad() {
+            updateKeypadSnapshot();
+            tempResultA = getKeyNumber();
 
             if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
 
                 if (keypadSnapshot && !fKeyLock && timerKeyRepeat === 0) {
-                    key = keyIndex;
-                    timerKeyRepeat = ROM_KEY_REPEAT_RATE[keyIndex];
+                    key = tempResultA;
+                    timerKeyRepeat = ROM_KEY_REPEAT_RATE[key];
                 }
             } else {
-                key = keyIndex;
-                timerKeyRepeat = ROM_KEY_REPEAT_DELAY[keyIndex];
+                key = tempResultA;
+                timerKeyRepeat = ROM_KEY_REPEAT_DELAY[key];
                 fKeyLock = 0;
             }
 
@@ -446,7 +444,7 @@
         }
 
         function $loop60Hz() {
-            readKey();
+            processKeypad();
             processKey();
             processAutoDown();
             processRandomizer();
