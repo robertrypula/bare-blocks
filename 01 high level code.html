@@ -70,23 +70,16 @@
             0b00000000,  // row #14
             0b00000000,  // row #15
         ];
-        let isGameInProgress = 0;
-        let tShape = 0;
-        let tShapeRandomizer = 0;
-        let tBitOffset = 0; 
-        let tBaseIndex = 0; 
-        let pixelColor = 0;
+        let fGameActive = 0;
+        let fErase = 0;
+        let fKeyLock = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
-        let key = 0;
-        let keypadSnapshot = 0;
-        let keypadSnapshotPrevious = 0;
-        let keyRepeatTimer = 0;
-        let keyIndex = 0;
-        let waitForKeyChange = 0;
-        let autoDownTimer = 0;
-        let autoDownThreshold = 0;
+        let tShape = 0;
+        let tShapeRandomizer = 0;
+        let tBitOffset = 0;
+        let tBaseIndex = 0;
         let x = 0;
         let y = 0;
         let yy = 0;
@@ -94,6 +87,14 @@
         let tempB = 0;
         let tempC = 0;
         let tempD = 0;
+        let keypadSnapshot = 0;
+        let keypadSnapshotPrevious = 0;
+        let key = 0;
+        let keyIndex = 0;
+        let timerKeyRepeat = 0;
+        let timerAutoDown = 0;
+        let autoDownThreshold = 0;
+
 
         // ---------------------------------------------------------------------------------------------------------
         // constants - stored in ROM
@@ -177,9 +178,9 @@
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempB = 1 << tempA;
             tempC = $outDisplayRows[pY];
-            tempD = pixelColor
-                ? tempC | tempB
-                : tempC & ~tempB;
+            tempD = fErase
+                ? tempC & ~tempB
+                : tempC | tempB;
 
             $outDisplayRows[pY] = tempD;
         }
@@ -199,7 +200,7 @@
         function prepareTetrominoAddress() {
             tempA = (tR & 1) << 2;
             tBitOffset = tempA;
-            tBaseIndex = (tShape << 3) + ((tR >> 1) << 2); 
+            tBaseIndex = (tShape << 3) + ((tR >> 1) << 2);
         }
 
         function getTetrominoPixel(gtX, gtY) {
@@ -242,7 +243,7 @@
             tY = DEFINE_NEW_TETROMINO_Y;
             tR = DEFINE_NEW_TETROMINO_ROTATION;
             tShape = tShapeRandomizer;
-            waitForKeyChange = 1;
+            fKeyLock = 1;
         }
 
 
@@ -253,11 +254,11 @@
 
             newTetromino();
 
-            isGameInProgress = 1;
+            fGameActive = 1;
             tShapeRandomizer = 0;
             autoDownTimer = 0;
             autoDownThreshold = DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME;
-            waitForKeyChange = 0;
+            fKeyLock = 0;
         }
 
         function findAndRemoveFullLines() {
@@ -317,22 +318,22 @@
                 
                 findAndRemoveFullLines();
                 newTetromino();
-                isGameInProgress = !isTetrominoColliding();  
+                fGameActive = !isTetrominoColliding();  
             }
         }
 
         function processKey() {
             if (key === DEFINE_KEY_NEW_GAME) {
                 prepareNewGame();
-                pixelColor = 1;
+                fErase = 0;
                 drawTetromino();
                 return;
             }
 
-            if (isGameInProgress && key) {
-                pixelColor = 0;
+            if (fGameActive && key) {
+                fErase = 1;
                 drawTetromino();
-                pixelColor = 1; 
+                fErase = 0; 
                 
                 if (key === DEFINE_KEY_ROTATE) {
                     actionRotate();
@@ -384,18 +385,18 @@
             if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
 
-                if (keypadSnapshot && !waitForKeyChange && keyRepeatTimer === 0) {
+                if (keypadSnapshot && !fKeyLock && timerKeyRepeat === 0) {
                     key = keyIndex;
-                    keyRepeatTimer = ROM_KEY_REPEAT_RATE[keyIndex];
+                    timerKeyRepeat = ROM_KEY_REPEAT_RATE[keyIndex];
                 }
             } else {
                 key = keyIndex;
-                keyRepeatTimer = ROM_KEY_REPEAT_DELAY[keyIndex];
-                waitForKeyChange = 0;
+                timerKeyRepeat = ROM_KEY_REPEAT_DELAY[keyIndex];
+                fKeyLock = 0;
             }
 
-            if (keyRepeatTimer) {
-                keyRepeatTimer--;
+            if (timerKeyRepeat) {
+                timerKeyRepeat--;
             }
             
             keypadSnapshotPrevious = keypadSnapshot;
@@ -420,7 +421,7 @@
             processKey();
 
             // TODO: after game over the logic still works
-            // TODO: timer should go down to 0, same as in keyRepeatTimer
+            // TODO: timer should go down to 0, same as in timerKeyRepeat
             if (autoDownTimer >= autoDownThreshold) {
                 autoDownTimer = 0;
 
