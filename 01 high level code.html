@@ -87,6 +87,7 @@
         let tempB = 0;
         let tempC = 0;
         let tempD = 0;
+        let tempResultA = 0;
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
         let key = 0;
@@ -220,7 +221,9 @@
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y) && getPixel(tX + x, tY + y)) {
+                    tempResultA = getTetrominoPixel(x, y);
+                    
+                    if (tempResultA & getPixel(tX + x, tY + y)) {
                         tempD = 1;
                     }
                 }
