@@ -280,12 +280,12 @@
                 $display[y] = 0;
             }
 
-            fGameActive = 1;
-            fKeyLock = 0;            
+            newTetromino();
+      
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
             timerAutoDown = autoDownDelay;
-            
-            newTetromino();
+            fGameActive = 1;
+            fKeyLock = 0;      
             fErase = 0;
             drawTetromino();
         }
