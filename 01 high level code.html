@@ -173,33 +173,33 @@
             0b00000000
         ];
 
-        function setPixel(spX, spY) {
-            tempA = DEFINE_SIZE_X_MINUS_ONE - spX;
+        function setPixel(pX, pY) {
+            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempB = 1 << tempA;
-            tempC = $outDisplayRows[spY];
+            tempC = $outDisplayRows[pY];
             tempD = pixelColor
                 ? tempC | tempB
                 : tempC & ~tempB;
 
-            $outDisplayRows[spY] = tempD;
+            $outDisplayRows[pY] = tempD;
         }
 
-        function getPixel(gpX, gpY) {
-            if (gpX < 0 || gpY < 0 || gpX >= DEFINE_SIZE_X || gpY >= DEFINE_SIZE_Y) {
+        function getPixel(pX, pY) {
+            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {
                 return 1;
             }
 
-            tempA = DEFINE_SIZE_X_MINUS_ONE - gpX;
+            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempB = 1 << tempA;
-            tempC = $outDisplayRows[gpY] & tempB;
+            tempC = $outDisplayRows[pY] & tempB;
 
             return tempC ? 1 : 0;
         }
         
-        function prepareTetrominoAddress(rot) {
-            tempA = (rot & 1) << 2;
-            tBitOffset = tempA; 
-            tBaseIndex = (tShape << 3) + ((rot >> 1) << 2); 
+        function prepareTetrominoAddress() {
+            tempA = (tR & 1) << 2;
+            tBitOffset = tempA;
+            tBaseIndex = (tShape << 3) + ((tR >> 1) << 2); 
         }
 
         function getTetrominoPixel(gtX, gtY) {
@@ -211,7 +211,7 @@
         }
 
         function isTetrominoColliding() {
-            prepareTetrominoAddress(tR);
+            prepareTetrominoAddress();
             tempD = 0;
         
             for (y = 0; y < 4; y++) {
@@ -226,7 +226,7 @@
         }
 
         function drawTetromino() {
-            prepareTetrominoAddress(tR);
+            prepareTetrominoAddress();
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
