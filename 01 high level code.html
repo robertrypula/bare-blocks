@@ -35,8 +35,8 @@
         const DEFINE_REPEAT_DELAY_FAST = 2;
         const DEFINE_REPEAT_RATE_SLOW = 30;
         const DEFINE_REPEAT_RATE_FAST = 2;
-        const DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME = 60;
-        const DEFINE_AUTO_DOWN_THRESHOLD_MIN = 5;
+        const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;
+        const DEFINE_AUTO_DOWN_DELAY_MIN = 5;
         const DEFINE_KEY_DOWN = 1;
         const DEFINE_KEY_LEFT = 2;
         const DEFINE_KEY_RIGHT = 3;
@@ -93,11 +93,11 @@
         let keyIndex = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
-        let autoDownThreshold = 0;
+        let autoDownDelay = 0;
 
 
         // ---------------------------------------------------------------------------------------------------------
-        // constants - stored in ROM
+        // constants - stored in data ROM
         
         const ROM_KEY_REPEAT_DELAY = [
             0,                             // unknown key
@@ -173,6 +173,9 @@
             0b00001000,
             0b00000000
         ];
+        
+        // ---------------------------------------------------------------------------------------------------------
+        // program - stored in program ROM
 
         function setPixel(pX, pY) {
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
@@ -253,12 +256,10 @@
             }
 
             newTetromino();
-
             fGameActive = 1;
-            tShapeRandomizer = 0;
-            autoDownTimer = 0;
-            autoDownThreshold = DEFINE_AUTO_DOWN_THRESHOLD_NEW_GAME;
-            fKeyLock = 0;
+            fKeyLock = 0;            
+            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
+            timerAutoDown = autoDownDelay;
         }
 
         function clearFullRows() {
@@ -268,8 +269,8 @@
                 tempA = $display[yy];
                 
                 if (tempA === DEFINE_ROW_FULL) {
-                    if (autoDownThreshold > DEFINE_AUTO_DOWN_THRESHOLD_MIN) {
-                        autoDownThreshold--;
+                    if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
+                        autoDownDelay--;
                     }
                 } else {
                     if (yy !== y) {
@@ -402,6 +403,30 @@
             keypadSnapshotPrevious = keypadSnapshot;
         }
         
+        function processAutoDown() {
+            if (!fGameActive) {
+                return;
+            }
+            
+            if (timerAutoDown === 0) {
+                timerAutoDown = autoDownDelay;
+
+                if (key !== DEFINE_KEY_DOWN) {
+                    triggerKeyDown();
+                }
+            } else {
+                timerAutoDown--;
+            }
+        }
+        
+        function processRandomizer() {
+            tShapeRandomizer++;
+
+            if (tShapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
+                tShapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
+            }
+        }
+        
         function triggerKeyNewGame() {
             key = DEFINE_KEY_NEW_GAME;
             processKey();
@@ -413,29 +438,15 @@
         }
         
         function $setup() {
+            tShapeRandomizer = 0;
             triggerKeyNewGame();
         }
 
         function $loop60Hz() {
             readKey();
             processKey();
-
-            // TODO: after game over the logic still works
-            // TODO: timer should go down to 0, same as in timerKeyRepeat
-            if (autoDownTimer >= autoDownThreshold) {
-                autoDownTimer = 0;
-
-                if (key !== DEFINE_KEY_DOWN) {
-                    triggerKeyDown();
-                }
-            }
-
-            autoDownTimer++;
-            tShapeRandomizer++;
-
-            if (tShapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
-                tShapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
-            }
+            processAutoDown();
+            processRandomizer();
         }
 
         // ---------------------------------------------------------------------------------------------------------
