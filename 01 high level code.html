@@ -2,24 +2,29 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
-    <title>Tetris for microcontrollers</title>
+    <title>Simple Tetris for microcontrollers</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
     <script>
-        // https://github.com/robertrypula/simple-tetris
-        // Robert Rypuła
+
 
         /*
-          - this Tetris game was made for educational purposes
-          - the game code (except simulation wrapper) has no JS syntactic sugar
-          - no multiplication or division
-          - mostly global variables, very little stack variables
-          - it's optimized for 8 bit machines (all variables could be uint8_t)
-          - you can easily port this code to any other language
+            Simple Tetris
+
+            - It can run on CPUs with very small registers size like 6 bit
+            - This Tetris game was made for educational purposes
+            - The game code (except simulation wrapper) has no JS syntactic sugar
+            - No multiplication or division
+            - Mostly global variables, very little stack variables
+            - You can easily port this code to any other language (including your own assembler)
 
           If you find the code useful please Star the project
           on GitHub - this really gives me a kick for making more
           stuff like that. Thanks in advance! :)
+          
+          
+            https://github.com/robertrypula/simple-tetris
+            (c) Robert Rypuła 2022 - 2026
         */
        
         // ---------------------------------------------------------------------------------------------------------
