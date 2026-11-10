@@ -6,12 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
     <script>
-
-
         /*
             Simple Tetris
 
-            - It can run on CPUs with very small registers size like 6 bit
+            - It can run on CPUs with very small word size like 6 bit or even 4 bit with some adjustements
             - This Tetris game was made for educational purposes
             - The game code (except simulation wrapper) has no JS syntactic sugar
             - No multiplication or division
@@ -36,11 +34,13 @@
         const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY = 0;
-        const DEFINE_REPEAT_DELAY_SLOWER = 30;
-        const DEFINE_REPEAT_DELAY_NORMAL = 10;
+        const DEFINE_REPEAT_DELAY = 0;
         const DEFINE_REPEAT_DELAY_FASTER = 2;
-        const DEFINE_REPEAT_RATE_SLOWER = 30;
+        const DEFINE_REPEAT_DELAY_NORMAL = 10;
+        const DEFINE_REPEAT_DELAY_SLOWER = 30;
+        const DEFINE_REPEAT_RATE = 1;
         const DEFINE_REPEAT_RATE_FASTER = 2;
+        const DEFINE_REPEAT_RATE_SLOWER = 30;
         const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;
         const DEFINE_AUTO_DOWN_DELAY_MIN = 5;
         const DEFINE_KEY_DOWN = 1;
@@ -50,6 +50,7 @@
         const DEFINE_KEY_NEW_GAME = 5;
         const DEFINE_KEYPAD_BITS = 5;
         const DEFINE_TETROMINO_SHAPE_MAX = 7;
+        const DEFINE_TETROMINO_SHAPE_AFTER_RESET = 0;
         const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_TETROMINO_Y = 0;
         const DEFINE_NEW_TETROMINO_ROTATION = 0;
@@ -84,7 +85,6 @@
         let tR = 0;
         let tShape = 0;
         let tShapeRandomizer = 0;
-        let tBitOffset = 0;
         let tBaseIndex = 0;
         let x = 0;
         let y = 0;
@@ -106,80 +106,85 @@
         // ---------------------------------------------------------------------------------------------------------
         // constants - stored in data ROM
         
-        const ROM_KEY_REPEAT_DELAY = [
-            0,                             // no key
-            DEFINE_REPEAT_DELAY_FASTER,    // 'down' key
-            DEFINE_REPEAT_DELAY_NORMAL,    // 'left' key
-            DEFINE_REPEAT_DELAY_NORMAL,    // 'right' key
-            DEFINE_REPEAT_DELAY_SLOWER,    // 'rotate' key
-            DEFINE_REPEAT_DELAY_SLOWER,    // 'new game' key
-        ];
-        const ROM_KEY_REPEAT_RATE = [
-            0,                             // no key
-            DEFINE_REPEAT_RATE_FASTER,     // 'down' key
-            DEFINE_REPEAT_RATE_FASTER,     // 'left' key
-            DEFINE_REPEAT_RATE_FASTER,     // 'right' key
-            DEFINE_REPEAT_RATE_SLOWER,     // 'rotate' key
-            DEFINE_REPEAT_RATE_SLOWER,     // 'new game' key
-        ];
+        /*
+            Word size vs ROM organization analysis:
+            
+                - 16 bit+   You can compress 4 rotation rows in TWO BYTES
+                            to save memory (4 * 4 bit = 16 bit).
+                            Adjustement needed:
+                                - prepareTetrominoAddress
+                                - getTetrominoPixel
+                                
+                - 8 bit+    You can compress 2 rotation rows in ONE BYTE
+                            to save memory (2 * 4 bit = 8 bit).
+                            Adjustement needed:
+                                - prepareTetrominoAddress
+                                - getTetrominoPixel
+                                
+                - < 8 bit   No compression possible anymore. Dedicated memory 
+                            location is needed for each rotation row.
+                
+                - 7 bit     It's the lowest you can get (2^7 = 128) to directly map 
+                            all ROM values (7 * 4 * 4 + 6 * 2 = 124)
+                
+                - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
+                
+                - 5 bit     32 ROM rows and max 32 ROM columns 
+                            Adjustement needed:
+                                - DEFINE_KEY_ROTATE & DEFINE_KEY_NEW_GAME won't fit anymore
+                                - solution might be to flip ROM row/column
+                                - DEFINE_AUTO_DOWN_DELAY_NEW_GAME value needs to stay below 32
+                                
+                - 4 bit     16 ROM rows and max 16 ROM columns 
+                            With some code modifications that's the absolute 
+                            lowest we can get. Each register and ALU can process 
+                            numbers in range from -8 to 7 or from 0 to 15.
+        */
         const ROM_TETROMINOS = [
-            0b00000100, // 0: 'I' shape
-            0b00000100,
-            0b11110100,
-            0b00000100,
-            0b00000010,
-            0b11110010,
-            0b00000010,
-            0b00000010,
-            0b00000100, // 1: 'J' shape
-            0b11100100,
-            0b00101100,
-            0b00000000,
-            0b00000110,
-            0b10000100,
-            0b11100100,
-            0b00000000,
-            0b00000100, // 2: 'L' shape
-            0b00100100,
-            0b11100110,
-            0b00000000,
-            0b00000110,
-            0b11100010,
-            0b10000010,
-            0b00000000,
-            0b00000010, // 3: 'T' shape
-            0b11100110,
-            0b01000010,
-            0b00000000,
-            0b00001000,
-            0b01001100,
-            0b11101000,
-            0b00000000,
-            0b00000000, // 4: 'O' shape
-            0b11001100,
-            0b11001100,
-            0b00000000,
-            0b00000000,
-            0b11001100,
-            0b11001100,
-            0b00000000,
-            0b00001000, // 5: 'S' shape
-            0b01101100,
-            0b11000100,
-            0b00000000,
-            0b01101000,
-            0b11001100,
-            0b00000100,
-            0b00000000,
-            0b00000100, // 6: 'Z' shape
-            0b11001100,
-            0b01101000,
-            0b00000000,
-            0b11000100,
-            0b01101100,
-            0b00001000,
-            0b00000000
+            [0b0000,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0010], // 0: 'I' shape
+            [0b0000,/* << 4 | */ 0b0100, 0b1111,/* << 4 | */ 0b0010],
+            [0b1111,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0010],
+            [0b0000,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0010],
+            
+            [0b0000,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0110], // 1: 'L' shape
+            [0b0010,/* << 4 | */ 0b0100, 0b1110,/* << 4 | */ 0b0010],
+            [0b1110,/* << 4 | */ 0b0110, 0b1000,/* << 4 | */ 0b0010],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000],
+            
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000], // 2: 'O' shape
+            [0b1100,/* << 4 | */ 0b1100, 0b1100,/* << 4 | */ 0b1100],
+            [0b1100,/* << 4 | */ 0b1100, 0b1100,/* << 4 | */ 0b1100],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000],
+            
+            [0b0000,/* << 4 | */ 0b1000, 0b0110,/* << 4 | */ 0b1000], // 3: 'S' shape
+            [0b0110,/* << 4 | */ 0b1100, 0b1100,/* << 4 | */ 0b1100],
+            [0b1100,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0100],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000],
+            
+            [0b0000,/* << 4 | */ 0b0010, 0b0000,/* << 4 | */ 0b1000], // 4: 'T' shape
+            [0b1110,/* << 4 | */ 0b0110, 0b0100,/* << 4 | */ 0b1100],
+            [0b0100,/* << 4 | */ 0b0010, 0b1110,/* << 4 | */ 0b1000],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000],
+            
+            [0b0000,/* << 4 | */ 0b0100, 0b0000,/* << 4 | */ 0b0110], // 5: 'J' shape
+            [0b1110,/* << 4 | */ 0b0100, 0b1000,/* << 4 | */ 0b0100],
+            [0b0010,/* << 4 | */ 0b1100, 0b1110,/* << 4 | */ 0b0100],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000],
+            
+            [0b0000,/* << 4 | */ 0b0100, 0b1100,/* << 4 | */ 0b0100], // 6: 'Z' shape
+            [0b1100,/* << 4 | */ 0b1100, 0b0110,/* << 4 | */ 0b1100],
+            [0b0110,/* << 4 | */ 0b1000, 0b0000,/* << 4 | */ 0b1000],
+            [0b0000,/* << 4 | */ 0b0000, 0b0000,/* << 4 | */ 0b0000]
         ];
+        const ROM_KEY_REPEAT = [
+            [0,                        , 0                        ], // no key
+            [DEFINE_REPEAT_DELAY_FASTER, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_DOWN = 1;
+            [DEFINE_REPEAT_DELAY_NORMAL, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_LEFT = 2;
+            [DEFINE_REPEAT_DELAY_NORMAL, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_RIGHT = 3;
+            [DEFINE_REPEAT_DELAY_SLOWER, DEFINE_REPEAT_RATE_SLOWER], // DEFINE_KEY_ROTATE = 4;
+            [DEFINE_REPEAT_DELAY_SLOWER, DEFINE_REPEAT_RATE_SLOWER], // DEFINE_KEY_NEW_GAME = 5;
+        ];
+
         
         // ---------------------------------------------------------------------------------------------------------
         // program - stored in program ROM
@@ -208,15 +213,14 @@
         }
         
         function prepareTetrominoAddress() {
-            tempA = (tR & 1) << 2;
-            tBitOffset = tempA;
-            tBaseIndex = (tShape << 3) + ((tR >> 1) << 2);
+            tBaseIndex = tShape << 2;
         }
 
         function getTetrominoPixel(tpX, tpY) {
-            tempA = tBaseIndex + tpY; 
-            tempB = 7 - (tpX + tBitOffset);
-            tempC = ROM_TETROMINOS[tempA] & (1 << tempB);
+            tempA = tBaseIndex + tpY;
+            tempB = ROM_TETROMINOS[tempA][tR];
+            tempA = 3 - tpX;
+            tempC = tempB & (1 << tempA);
 
             return tempC ? 1 : 0;
         }
@@ -394,11 +398,11 @@
 
                 if (keypadSnapshot && !flagKeyLock && timerKeyRepeat === 0) {
                     key = keyNumber;
-                    timerKeyRepeat = ROM_KEY_REPEAT_RATE[key];
+                    timerKeyRepeat = ROM_KEY_REPEAT[key][DEFINE_REPEAT_RATE];
                 }
             } else {
                 key = keyNumber;
-                timerKeyRepeat = ROM_KEY_REPEAT_DELAY[key];
+                timerKeyRepeat = ROM_KEY_REPEAT[key][DEFINE_REPEAT_DELAY];
                 flagKeyLock = 0;
             }
 
@@ -444,7 +448,7 @@
         }
         
         function $setup() {
-            tShapeRandomizer = 0;
+            tShapeRandomizer = DEFINE_TETROMINO_SHAPE_AFTER_RESET;
             triggerKeyNewGame();
         }
 
