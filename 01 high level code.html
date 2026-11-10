@@ -18,9 +18,9 @@
             - Mostly global variables, very little stack variables
             - You can easily port this code to any other language (including your own assembler)
 
-          If you find the code useful please Star the project
-          on GitHub - this really gives me a kick for making more
-          stuff like that. Thanks in advance! :)
+            If you find the code useful please Star the project
+            on GitHub - this really gives me a kick for making more
+            stuff like that. Thanks in advance! :)
           
           
             https://github.com/robertrypula/simple-tetris
@@ -28,7 +28,7 @@
         */
        
         // ---------------------------------------------------------------------------------------------------------
-        // defines - find and replace in the code at the compillation time
+        // defines - find and replace in the code before compilling into your own programming language or assembler
         
         const DEFINE_SIZE_X = 8;
         const DEFINE_SIZE_Y = 16;
@@ -36,11 +36,11 @@
         const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY = 0;
-        const DEFINE_REPEAT_DELAY_SLOW = 30;
-        const DEFINE_REPEAT_DELAY_MEDIUM = 10;
-        const DEFINE_REPEAT_DELAY_FAST = 2;
-        const DEFINE_REPEAT_RATE_SLOW = 30;
-        const DEFINE_REPEAT_RATE_FAST = 2;
+        const DEFINE_REPEAT_DELAY_SLOWER = 30;
+        const DEFINE_REPEAT_DELAY_NORMAL = 10;
+        const DEFINE_REPEAT_DELAY_FASTER = 2;
+        const DEFINE_REPEAT_RATE_SLOWER = 30;
+        const DEFINE_REPEAT_RATE_FASTER = 2;
         const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;
         const DEFINE_AUTO_DOWN_DELAY_MIN = 5;
         const DEFINE_KEY_DOWN = 1;
@@ -55,7 +55,7 @@
         const DEFINE_NEW_TETROMINO_ROTATION = 0;
 
         // ---------------------------------------------------------------------------------------------------------
-        // variables - stored in RAM or registers
+        // variables - stored in RAM or custom CPU registers address space
         
         let $keypad = [0];
         let $display = [
@@ -76,9 +76,9 @@
             0b00000000,  // row #14
             0b00000000,  // row #15
         ];
-        let fGameActive = 0;
-        let fErase = 0;
-        let fKeyLock = 0;
+        let flagGameActive = 0;
+        let flagErase = 0;
+        let flagKeyLock = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
@@ -93,10 +93,11 @@
         let tempB = 0;
         let tempC = 0;
         let tempD = 0;
-        let tempResultA = 0;
+        let tempE = 0;
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
         let key = 0;
+        let keyNumber = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
@@ -106,20 +107,20 @@
         // constants - stored in data ROM
         
         const ROM_KEY_REPEAT_DELAY = [
-            0,                             // unknown key
-            DEFINE_REPEAT_DELAY_FAST,      // 'down' key
-            DEFINE_REPEAT_DELAY_MEDIUM,    // 'left' key
-            DEFINE_REPEAT_DELAY_MEDIUM,    // 'right' key
-            DEFINE_REPEAT_DELAY_SLOW,      // 'rotate' key
-            DEFINE_REPEAT_DELAY_SLOW,      // 'new game' key
+            0,                             // no key
+            DEFINE_REPEAT_DELAY_FASTER,    // 'down' key
+            DEFINE_REPEAT_DELAY_NORMAL,    // 'left' key
+            DEFINE_REPEAT_DELAY_NORMAL,    // 'right' key
+            DEFINE_REPEAT_DELAY_SLOWER,    // 'rotate' key
+            DEFINE_REPEAT_DELAY_SLOWER,    // 'new game' key
         ];
         const ROM_KEY_REPEAT_RATE = [
-            0,                             // unknown key
-            DEFINE_REPEAT_RATE_FAST,       // 'down' key
-            DEFINE_REPEAT_RATE_FAST,       // 'left' key
-            DEFINE_REPEAT_RATE_FAST,       // 'right' key
-            DEFINE_REPEAT_RATE_SLOW,       // 'rotate' key
-            DEFINE_REPEAT_RATE_SLOW,       // 'new game' key
+            0,                             // no key
+            DEFINE_REPEAT_RATE_FASTER,     // 'down' key
+            DEFINE_REPEAT_RATE_FASTER,     // 'left' key
+            DEFINE_REPEAT_RATE_FASTER,     // 'right' key
+            DEFINE_REPEAT_RATE_SLOWER,     // 'rotate' key
+            DEFINE_REPEAT_RATE_SLOWER,     // 'new game' key
         ];
         const ROM_TETROMINOS = [
             0b00000100, // 0: 'I' shape
@@ -187,7 +188,7 @@
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempB = 1 << tempA;
             tempC = $display[pY];
-            tempD = fErase
+            tempD = flagErase
                 ? tempC & ~tempB
                 : tempC | tempB;
 
@@ -212,9 +213,9 @@
             tBaseIndex = (tShape << 3) + ((tR >> 1) << 2);
         }
 
-        function getTetrominoPixel(gtX, gtY) {
-            tempA = tBaseIndex + gtY; 
-            tempB = 7 - (gtX + tBitOffset);
+        function getTetrominoPixel(tpX, tpY) {
+            tempA = tBaseIndex + tpY; 
+            tempB = 7 - (tpX + tBitOffset);
             tempC = ROM_TETROMINOS[tempA] & (1 << tempB);
 
             return tempC ? 1 : 0;
@@ -226,9 +227,9 @@
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    tempResultA = getTetrominoPixel(x, y);
+                    tempE = getTetrominoPixel(x, y);
                     
-                    if (tempResultA & getPixel(tX + x, tY + y)) {
+                    if (tempE & getPixel(tX + x, tY + y)) {
                         tempD = 1;
                     }
                 }
@@ -278,7 +279,7 @@
             tY = DEFINE_NEW_TETROMINO_Y;
             tR = DEFINE_NEW_TETROMINO_ROTATION;
             tShape = tShapeRandomizer;
-            fKeyLock = 1;
+            flagKeyLock = 1;
         }
 
         function actionNewGame() {
@@ -290,9 +291,9 @@
       
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
             timerAutoDown = autoDownDelay;
-            fGameActive = 1;
-            fKeyLock = 0;      
-            fErase = 0;
+            flagGameActive = 1;
+            flagKeyLock = 0;      
+            flagErase = 0;
             drawTetromino();
         }
         
@@ -329,7 +330,7 @@
                 
                 clearFullRows();
                 newTetromino();
-                fGameActive = !isTetrominoColliding();  
+                flagGameActive = !isTetrominoColliding();  
             }
         }
 
@@ -339,10 +340,10 @@
                 return;
             }
 
-            if (fGameActive && key) {
-                fErase = 1;
+            if (flagGameActive && key) {
+                flagErase = 1;
                 drawTetromino();
-                fErase = 0; 
+                flagErase = 0; 
                 
                 if (key === DEFINE_KEY_ROTATE) {
                     actionRotate();
@@ -371,36 +372,34 @@
             }
         }
 
-        function getKeyNumber() {
+        function updateKeyNumber() {
             tempA = keypadSnapshot;
-            tempResultA = 0;
+            keyNumber = 0;
 
             for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
                 if (tempA & 1) {
-                    tempResultA = tempB;
+                    keyNumber = tempB;
                 }
 
                 tempA = tempA >> 1;
             }
-            
-            return tempResultA;
         }
 
         function processKeypad() {
             updateKeypadSnapshot();
-            tempResultA = getKeyNumber();
+            updateKeyNumber();
 
             if (keypadSnapshotPrevious === keypadSnapshot) {
                 key = 0;
 
-                if (keypadSnapshot && !fKeyLock && timerKeyRepeat === 0) {
-                    key = tempResultA;
+                if (keypadSnapshot && !flagKeyLock && timerKeyRepeat === 0) {
+                    key = keyNumber;
                     timerKeyRepeat = ROM_KEY_REPEAT_RATE[key];
                 }
             } else {
-                key = tempResultA;
+                key = keyNumber;
                 timerKeyRepeat = ROM_KEY_REPEAT_DELAY[key];
-                fKeyLock = 0;
+                flagKeyLock = 0;
             }
 
             if (timerKeyRepeat) {
@@ -411,7 +410,7 @@
         }
         
         function processAutoDown() {
-            if (!fGameActive) {
+            if (!flagGameActive) {
                 return;
             }
             
