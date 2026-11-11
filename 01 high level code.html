@@ -422,13 +422,14 @@
                 return;
             }
             
-            if (timerAutoDown === 0) {
+            if (key === DEFINE_KEY_DOWN) {
                 timerAutoDown = autoDownDelay;
+            } else if (timerAutoDown === 0) {
+                timerAutoDown = autoDownDelay;
+                triggerKeyDown(); 
+            }
 
-                if (key !== DEFINE_KEY_DOWN) {
-                    triggerKeyDown();
-                }
-            } else {
+            if (timerAutoDown) {
                 timerAutoDown--;
             }
         }
