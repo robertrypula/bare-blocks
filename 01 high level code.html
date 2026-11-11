@@ -92,8 +92,6 @@
         let tempA = 0;
         let tempB = 0;
         let tempC = 0;
-        let tempD = 0;
-        let tempE = 0;
         let keypadSnapshot = 0;
         let keypadSnapshotPrevious = 0;
         let key = 0;
@@ -177,7 +175,7 @@
             [0b0000, 0b0000, 0b0000, 0b0000]
         ];
         const ROM_KEY_REPEAT = [
-            [0,                        , 0                        ], // no key
+            [0                         , 0                        ], // no key
             [DEFINE_REPEAT_DELAY_FASTER, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_DOWN = 1;
             [DEFINE_REPEAT_DELAY_NORMAL, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_LEFT = 2;
             [DEFINE_REPEAT_DELAY_NORMAL, DEFINE_REPEAT_RATE_FASTER], // DEFINE_KEY_RIGHT = 3;
@@ -191,13 +189,17 @@
 
         function setPixel(pX, pY) {
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
-            tempB = 1 << tempA;
-            tempC = $display[pY];
-            tempD = flagErase
-                ? tempC & ~tempB
-                : tempC | tempB;
+            tempA = 1 << tempA;
+            tempB = $display[pY];
+            
+            if (flagErase) {
+                tempA = ~tempA;
+                tempA = tempA & tempB;
+            } else {
+                tempA = tempA | tempB;
+            }
 
-            $display[pY] = tempD;
+            $display[pY] = tempA;
         }
 
         function getPixel(pX, pY) {
@@ -206,10 +208,11 @@
             }
 
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
-            tempB = 1 << tempA;
-            tempC = $display[pY] & tempB;
+            tempA = 1 << tempA;
+            tempB = $display[pY];
+            tempA = tempA & tempB;
 
-            return tempC ? 1 : 0;
+            return tempA ? 1 : 0;
         }
         
         function prepareTetrominoAddress() {
@@ -220,26 +223,27 @@
             tempA = tBaseIndex + tpY;
             tempB = ROM_TETROMINOS[tempA][tR];
             tempA = 3 - tpX;
-            tempC = tempB & (1 << tempA);
+            tempA = 1 << tempA;
+            tempA = tempA & tempB;
 
-            return tempC ? 1 : 0;
+            return tempA ? 1 : 0;
         }
 
         function isTetrominoColliding() {
             prepareTetrominoAddress();
-            tempD = 0;
+            tempC = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    tempE = getTetrominoPixel(x, y);
+                    tempD = getTetrominoPixel(x, y);
                     
-                    if (tempE & getPixel(tX + x, tY + y)) {
-                        tempD = 1;
+                    if (tempD & getPixel(tX + x, tY + y)) {
+                        tempC = 1;
                     }
                 }
             }
 
-            return tempD;
+            return tempC;
         }
 
         function drawTetromino() {
@@ -334,7 +338,7 @@
                 
                 clearFullRows();
                 newTetromino();
-                flagGameActive = !isTetrominoColliding();  
+                flagGameActive = !isTetrominoColliding();
             }
         }
 
@@ -347,7 +351,7 @@
             if (flagGameActive && key) {
                 flagErase = 1;
                 drawTetromino();
-                flagErase = 0; 
+                flagErase = 0;
                 
                 if (key === DEFINE_KEY_ROTATE) {
                     actionRotate();
