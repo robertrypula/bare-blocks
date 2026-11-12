@@ -23,24 +23,32 @@
           
             https://github.com/robertrypula/simple-tetris
             (c) Robert Rypuła 2022 - 2026
+            
+            
+            TODO:
+                - flags in single variable
         */
        
         // ---------------------------------------------------------------------------------------------------------
         // defines - find and replace in the code before compilling into your own programming language or assembler
-        
-        const DEFINE_SIZE_X = 8;
+               
+        const DEFINE_WORD_SIZE = 8;
+        const DEFINE_WORD_MAX_VALUE = (1 << DEFINE_WORD_SIZE) - 1;
+        const DEFINE_SIZE_X = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
         const DEFINE_SIZE_Y = 16;
         const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
         const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY = 0;
-        const DEFINE_REPEAT_OFF = 30;         // bigger than higest repeat delay/rate value
-        const DEFINE_REPEAT_DELAY_DOWN = 4;
-        const DEFINE_REPEAT_DELAY_ARROWS = 10;
-        const DEFINE_REPEAT_RATE_DOWN = 2;
-        const DEFINE_REPEAT_RATE_ARROWS = 2;
-        const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;
-        const DEFINE_AUTO_DOWN_DELAY_MIN = 5;
+        const DEFINE_REPEAT_OFF = 30;                // bigger than highest repeat delay/rate value
+        const DEFINE_REPEAT_DELAY_DOWN = 4;          // every X frame
+        const DEFINE_REPEAT_DELAY_ARROWS = 10;       // every X frame
+        const DEFINE_REPEAT_RATE_DOWN = 2;           // every X frame
+        const DEFINE_REPEAT_RATE_ARROWS = 2;         // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;  // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MIN = 5;        // every X frame
+        const DEFINE_TIME_MS_PER_FRAME = 16;         // 16ms/frame is 62.5 Hz refresh rate
+        const DEFINE_TIME_MS_LOOP_TOO_SLOW = 35;     // detect slow loop refresh rate (slow CPU on real device)
         const DEFINE_KEY_DOWN = 1;
         const DEFINE_KEY_LEFT = 2;
         const DEFINE_KEY_RIGHT = 3;
@@ -55,7 +63,7 @@
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or custom CPU registers address space
-        
+
         let $keypad = [0];
         let $display = [
             0b00000000,  // row #0
@@ -75,6 +83,11 @@
             0b00000000,  // row #14
             0b00000000,  // row #15
         ];
+        let $timeMs = [0];
+        let timeMsPrevious = 0;
+        let timeMsAccumulator = 0;
+        let timeMsDiffMin = 0;
+        let timeMsDiffMax = 0;
         let flagGameActive = 0;
         let flagErase = 0;
         let flagKeyLock = 0;
@@ -192,7 +205,8 @@
         }
 
         function getPixel(pX, pY) {
-            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {
+            // with uint it's just: pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y
+            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {     
                 return 1;
             }
 
@@ -438,16 +452,54 @@
             processKey();
         }
         
+        function processTimeMs() {
+            tempA = $timeMs[0];
+            tempB = tempA - timeMsPrevious;
+            timeMsPrevious = tempA;
+            timeMsAccumulator += tempB;
+            
+            if (tempB < timeMsDiffMin) {
+                timeMsDiffMin = tempB;
+            }
+            
+            if (tempB > timeMsDiffMax) {
+                timeMsDiffMax = tempB;
+            }
+
+            // REMOVE it on real device - it will happen when browser's tab will be minimized or switched
+            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                timeMsAccumulator = DEFINE_TIME_MS_PER_FRAME;
+            }
+        }
+        
         function $setup() {
             tShapeRandomizer = DEFINE_TETROMINO_SHAPE_AFTER_RESET;
+            timeMsPrevious = 0;
+            timeMsAccumulator = 0;
+            timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
+            timeMsDiffMax = 0;
             triggerKeyNewGame();
         }
 
-        function $loop60Hz() {
-            processKeypad();
-            processKey();
-            processAutoDown();
-            processRandomizer();
+        function $loop() {
+            processTimeMs();
+
+            while (timeMsAccumulator >= DEFINE_TIME_MS_PER_FRAME) {
+                processKeypad();
+                processKey();
+                processAutoDown();
+                processRandomizer();
+                
+                timeMsAccumulator -= DEFINE_TIME_MS_PER_FRAME;
+            }
+            
+            // debug:
+            $display[14] = timeMsDiffMin;
+            $display[15] = timeMsDiffMax;
+            
+            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                simulationWrapper.stop('Game loop refresh rate too slow!!');
+            }
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -457,38 +509,20 @@
             outputSizeX;
             outputSizeY;
             hooks;
-            desiredFPS;            
-            frameSingleTime;
-            frameLastTime = 0;
-            frameTimeAccumulator = 0;
-            frameCount = 0;
+            loopCount;
+            frameCount;
+            slowModeMsPerSecond;
+            flagStop;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, hooks, desiredFPS) {
+            constructor(inputKeys, outputSizeX, outputSizeY, hooks, slowModeMsPerSecond) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
                 this.hooks = hooks;
-                this.desiredFPS = desiredFPS;
-                
-                this.frameSingleTime = 1000 / desiredFPS;
-            }
-
-            requestAnimationFrameHandler(time) {
-                const delta = time - this.frameLastTime;
-                
-                this.frameLastTime = time;
-                this.frameTimeAccumulator += delta;
-
-                while (this.frameTimeAccumulator >= this.frameSingleTime) {
-                    this.hooks.loop();
-                    this.frameTimeAccumulator -= this.frameSingleTime;
-                }
-
-                this.renderOutput();
-                this.renderInput();
-                this.frameCount++;
-
-                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
+                this.loopCount = 0;
+                this.frameCount = 0;
+                this.slowModeMsPerSecond = slowModeMsPerSecond;
+                this.flagStop = false;
             }
 
             renderOutput() {
@@ -580,6 +614,32 @@
                     element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
                 });
             }
+            
+            callLoop(time) {
+                if (this.flagStop) {
+                    return;
+                }
+                this.hooks.timeMs[0] = Math.round(time);
+                this.hooks.loop();
+                this.loopCount++
+            }
+            
+            animationFrame(time) {
+                if (!this.slowModeMsPerSecond) {
+                    this.callLoop(time);
+                }
+
+                this.renderOutput();
+                this.renderInput();
+                this.frameCount++;
+
+                requestAnimationFrame(this.animationFrame.bind(this));
+            }
+            
+            stop(message) {
+                this.flagStop = true;
+                alert(message);
+            }
 
             run() {
                 this.createHTMLElementsOutput();
@@ -587,9 +647,13 @@
                 this.registerEvents();
 
                 this.hooks.setup();
-                
-                this.frameLastTime = performance.now();
-                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
+
+                requestAnimationFrame(this.animationFrame.bind(this));
+
+                if (this.slowModeMsPerSecond) {
+                    this.callLoop(this.loopCount * this.slowModeMsPerSecond);
+                    setInterval(() => this.callLoop(this.loopCount * this.slowModeMsPerSecond), 1000);
+                }
             }
         }
 
@@ -604,12 +668,13 @@
             DEFINE_SIZE_X, 
             DEFINE_SIZE_Y,
             {
+                timeMs: $timeMs,
                 keypad: $keypad,
                 display: $display,
                 setup: $setup,
-                loop: $loop60Hz
+                loop: $loop
             },
-            60
+            0
         );
     </script>
 
@@ -726,7 +791,9 @@
     </div>
 
     <div>
-        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">https://github.com/robertrypula/simple-tetris</a>
+        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">
+            https://github.com/robertrypula/simple-tetris
+        </a>
     </div>
 </footer>
 </body>
