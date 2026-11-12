@@ -90,10 +90,9 @@
         let tempA = 0;
         let tempB = 0;
         let tempC = 0;
-        let keypadSnapshot = 0;
-        let keypadSnapshotPrevious = 0;
         let key = 0;
         let keyNumber = 0;
+        let keyNumberPrevious = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
@@ -357,26 +356,14 @@
             }
         }
 
-        function updateKeypadSnapshot() {
-            keypadSnapshot = $keypad[0];
-            
-            if (keypadSnapshot > 0) {
-                tempA = keypadSnapshot - 1;
-                tempB = keypadSnapshot & tempA;
-                
-                if (tempB !== 0) {
-                    keypadSnapshot = 0;   // reset when more than one key is pressed
-                }
-            }
-        }
-
         function updateKeyNumber() {
-            tempA = keypadSnapshot;
+            tempA = $keypad[0];
             keyNumber = 0;
 
             for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
                 if (tempA & 1) {
                     keyNumber = tempB;
+                    break;                 // least significant bit wins - for example DOWN key before arrows
                 }
 
                 tempA = tempA >> 1;
@@ -394,13 +381,12 @@
         }
 
         function processKeypad() {
-            updateKeypadSnapshot();
             updateKeyNumber();
 
-            if (keypadSnapshotPrevious === keypadSnapshot) {
+            if (keyNumberPrevious === keyNumber) {
                 key = 0;
 
-                if (keypadSnapshot && !flagKeyLock && timerKeyRepeat === 0) {
+                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
                     key = keyNumber;
                     updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
                 }
@@ -414,7 +400,7 @@
                 timerKeyRepeat--;
             }
             
-            keypadSnapshotPrevious = keypadSnapshot;
+            keyNumberPrevious = keyNumber;
         }
         
         function processAutoDown() {
@@ -426,7 +412,7 @@
                 timerAutoDown = autoDownDelay;
             } else if (timerAutoDown === 0) {
                 timerAutoDown = autoDownDelay;
-                triggerKeyDown(); 
+                triggerKeyDown();
             }
 
             if (timerAutoDown) {
