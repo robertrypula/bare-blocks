@@ -55,11 +55,11 @@
         const DEFINE_KEY_ROTATE = 4;
         const DEFINE_KEY_NEW_GAME = 5;
         const DEFINE_KEYPAD_BITS = 5;
-        const DEFINE_TETROMINO_SHAPE_MAX = 7;
-        const DEFINE_TETROMINO_SHAPE_AFTER_RESET = 0;
-        const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
-        const DEFINE_NEW_TETROMINO_Y = 0;
-        const DEFINE_NEW_TETROMINO_ROTATION = 0;
+        const DEFINE_T_SHAPE_MAX = 7;
+        const DEFINE_T_SHAPE_AFTER_RESET = 0;
+        const DEFINE_NEW_T_X = (DEFINE_SIZE_X - 4) >> 1;
+        const DEFINE_NEW_T_Y = 0;
+        const DEFINE_NEW_T_R = 0;
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or custom CPU registers address space
@@ -92,7 +92,7 @@
         let flagErase = 0;
         let flagKeyLock = 0;
         let flagGetPixel = 0;
-        let flagGetTetrominoPixel = 0;
+        let flagGetTPixel = 0;
         let flagIsColliding = 0;
         let tX = 0;
         let tY = 0;
@@ -124,14 +124,14 @@
                 - 16 bit+   You can compress 4 rotation rows in TWO BYTES
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustement needed:
-                                - prepareTetrominoAddress
-                                - getTetrominoPixel
+                                - prepareTAddress
+                                - getTPixel
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustement needed:
-                                - prepareTetrominoAddress
-                                - getTetrominoPixel
+                                - prepareTAddress
+                                - getTPixel
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
                             location is needed for each rotation row.
@@ -152,7 +152,7 @@
                             lowest we can get. Each register and ALU can process 
                             numbers in range from -8 to 7 or from 0 to 15.
         */
-        const ROM_TETROMINOS = [
+        const ROM_T = [
             [0b0000, 0b0100, 0b0000, 0b0010], // 0: 'I' shape
             [0b0000, 0b0100, 0b1111, 0b0010],
             [0b1111, 0b0100, 0b0000, 0b0010],
@@ -227,36 +227,36 @@
             }
         }
         
-        function prepareTetrominoAddress() {
+        function prepareTAddress() {
             tBaseIndex = tShape << 2;
         }
 
-        function getTetrominoPixel() {
+        function getTPixel() {
             tempA = tBaseIndex + y;
-            tempB = ROM_TETROMINOS[tempA][tR];
+            tempB = ROM_T[tempA][tR];
             tempA = 3 - x;
             tempA = 1 << tempA;
             tempA = tempA & tempB;
 
             if (tempA) {
-                flagGetTetrominoPixel = 1;
+                flagGetTPixel = 1;
             } else {
-                flagGetTetrominoPixel = 0;
+                flagGetTPixel = 0;
             }
         }
 
         function isColliding() {
-            prepareTetrominoAddress();
+            prepareTAddress();
             flagIsColliding = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    getTetrominoPixel();
+                    getTPixel();
                     pX = tX + x;
                     pY = tY + y;
                     getPixel();
                     if (flagGetPixel) {
-                        if (flagGetTetrominoPixel) {
+                        if (flagGetTPixel) {
                             flagIsColliding = 1;
                         }
                     }
@@ -264,14 +264,14 @@
             }
         }
 
-        function drawTetromino() {
-            prepareTetrominoAddress();
+        function drawT() {
+            prepareTAddress();
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    getTetrominoPixel();
+                    getTPixel();
                     
-                    if (flagGetTetrominoPixel) {
+                    if (flagGetTPixel) {
                         pX = tX + x;
                         pY = tY + y;
                         setPixel();
@@ -304,10 +304,10 @@
             }
         }
         
-        function newTetromino() {
-            tX = DEFINE_NEW_TETROMINO_X;
-            tY = DEFINE_NEW_TETROMINO_Y;
-            tR = DEFINE_NEW_TETROMINO_ROTATION;
+        function newT() {
+            tX = DEFINE_NEW_T_X;
+            tY = DEFINE_NEW_T_Y;
+            tR = DEFINE_NEW_T_R;
             tShape = tShapeRandomizer;
             flagKeyLock = 1;
         }
@@ -317,14 +317,14 @@
                 $display[y] = DEFINE_ROW_EMPTY;
             }
 
-            newTetromino();
+            newT();
       
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
             timerAutoDown = autoDownDelay;
             flagGameActive = 1;
             flagKeyLock = 0;      
             flagErase = 0;
-            drawTetromino();
+            drawT();
         }
         
         function actionRotate() {
@@ -360,10 +360,10 @@
             
             if (flagIsColliding) {
                 tY--;
-                drawTetromino(); 
+                drawT(); 
                 
                 clearFullRows();
-                newTetromino();
+                newT();
                 isColliding();
                 
                 if (flagIsColliding) {
@@ -382,7 +382,7 @@
 
             if (flagGameActive && key) {
                 flagErase = 1;
-                drawTetromino();
+                drawT();
                 flagErase = 0;
                 
                 if (key === DEFINE_KEY_ROTATE) {
@@ -395,7 +395,7 @@
                     actionDown();
                 }
                 
-                drawTetromino();
+                drawT();
             }
         }
 
@@ -472,8 +472,8 @@
         function processRandomizer() {
             tShapeRandomizer++;
 
-            if (tShapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
-                tShapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
+            if (tShapeRandomizer >= DEFINE_T_SHAPE_MAX) {
+                tShapeRandomizer -= DEFINE_T_SHAPE_MAX;
             }
         }
         
@@ -514,7 +514,7 @@
         }
         
         function $setup() {
-            tShapeRandomizer = DEFINE_TETROMINO_SHAPE_AFTER_RESET;
+            tShapeRandomizer = DEFINE_T_SHAPE_AFTER_RESET;
             timeMsPrevious = 0;
             timeMsAccumulator = 0;
             timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
