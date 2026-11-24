@@ -91,6 +91,7 @@
         let flagGameActive = 0;
         let flagErase = 0;
         let flagKeyLock = 0;
+        let flagTimeReady = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
@@ -140,8 +141,6 @@
                 
                 - 5 bit     32 ROM rows and max 32 ROM columns 
                             Adjustement needed:
-                                - DEFINE_KEY_ROTATE & DEFINE_KEY_NEW_GAME won't fit anymore
-                                - solution might be to flip ROM row/column
                                 - DEFINE_AUTO_DOWN_DELAY_NEW_GAME value needs to stay below 32
                                 
                 - 4 bit     16 ROM rows and max 16 ROM columns 
@@ -455,12 +454,15 @@
         
         function processTimeMs() {
             tempA = $timeMs[0];
-            tempB = tempA - timeMsPrevious; // on custom made CPU even when tempA overflows the diff will be still OK
 
-            if (timeMsPrevious === 0) {
+            if (!flagTimeReady) {
                 timeMsPrevious = tempA;
+                flagTimeReady = 1;
                 return;
             }
+
+            // on custom made CPU even when tempA overflows the diff will be still OK
+            tempB = (tempA - timeMsPrevious) & DEFINE_WORD_MAX_VALUE;  // '& DEFINE_WORD_MAX_VALUE' not needed on real CPU
 
             // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
             if (tempB > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
@@ -481,7 +483,7 @@
         
         function $setup() {
             tShapeRandomizer = DEFINE_TETROMINO_SHAPE_AFTER_RESET;
-            timeMsPrevious = 0;
+            flagTimeReady = 0;
             timeMsAccumulator = 0;
             timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
             timeMsDiffMax = 0;
