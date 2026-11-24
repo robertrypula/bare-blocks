@@ -1,0 +1,205 @@
+<script>
+        // TETRIS KEYPAD PROCESSOR - ULTIMATE TOURNAMENT EDITION (LKW + Fallback)
+        // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+        // Zmienne w pamięci RAM
+        let activeKey = 0;
+        let activeKeyMask = 0;
+        let keypadSnapshotPrevious = 0;
+        // -> remove keyNumberPrevious
+
+        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+            timerKeyRepeat = DEFINE_REPEAT_OFF;
+        
+            if (key === DEFINE_KEY_DOWN) {
+                timerKeyRepeat = repeatDown;
+            } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
+                timerKeyRepeat = repeatArrows;
+            }
+        }
+
+        // 1. Zapisuje 'activeKey' (1-N) ORAZ buduje 'activeKeyMask' z najmłodszego bitu w 'tempA'
+        function decodeKeyAndMask() {
+            activeKey = 0;
+            activeKeyMask = 0;
+            
+            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
+                if (tempA & 1) {
+                    activeKey = tempB;
+                    // Jeśli klawisz to 3, maska to przesunięcie jedynki o (3-1), czyli 0b0100
+                    tempC = tempB - 1; 
+                    activeKeyMask = 1 << tempC;
+                    break;
+                }
+                tempA = tempA >> 1;
+            }
+        }
+
+        // 2. Aktywuje klawisz jako nowy w systemie
+        function triggerNewKey() {
+            key = activeKey;
+            updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
+            flagKeyLock = 0;
+        }
+
+        function processKeypad() {
+            key = 0;
+            keypadSnapshot = $keypad[0];
+
+            // 1. Edge detection (nowe klawisze w tej klatce)
+            tempA = (keypadSnapshot ^ keypadSnapshotPrevious) & keypadSnapshot;
+            
+            if (tempA > 0) {
+                // Nowe wciśnięcie (Last Key Wins)
+                decodeKeyAndMask();
+                triggerNewKey();
+            } 
+            else {
+                // 2. Brak nowych. Błyskawiczne sprawdzenie stanu maski (O(1) w ALU!)
+                if (activeKeyMask & keypadSnapshot) {
+                    
+                    // Wciąż trzymany -> Auto-Repeat
+                    if (timerKeyRepeat === 0 && !flagKeyLock) {
+                        key = activeKey; // Błyskawiczne przypisanie, zero pętli!
+                        updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                    }
+                } 
+                else {
+                    // 3. FALLBACK - klawisz puszczony.
+                    tempA = keypadSnapshot;
+                    if (tempA > 0) {
+                        decodeKeyAndMask();
+                        triggerNewKey();
+                    } else {
+                        activeKey = 0; 
+                        activeKeyMask = 0; 
+                    }
+                }
+            }
+
+            if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
+                timerKeyRepeat--;
+            }
+
+            keypadSnapshotPrevious = keypadSnapshot;
+        }
+</script>
+
+<script>
+        // TETRIS KEYPAD PROCESSOR - Strict Bit Priority, Left-Bias bug from NES Tetris
+        // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+        // -> remove keypadSnapshot
+
+        function updateKeyNumber() {
+            tempA = $keypad[0];
+            keyNumber = 0;
+
+            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
+                if (tempA & 1) {
+                    keyNumber = tempB;
+                    break;
+                }
+
+                tempA = tempA >> 1;
+            }
+        }
+        
+        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+            timerKeyRepeat = DEFINE_REPEAT_OFF;
+
+            if (key === DEFINE_KEY_DOWN) {
+                timerKeyRepeat = repeatDown;
+            } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
+                timerKeyRepeat = repeatArrows;
+            }
+        }
+
+        function processKeypad() {
+            updateKeyNumber();
+
+            if (keyNumberPrevious === keyNumber) {
+                key = 0;
+
+                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
+                    key = keyNumber;
+                    updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                }
+            } else {
+                key = keyNumber;
+                updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
+                flagKeyLock = 0;
+            }
+
+            if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
+                timerKeyRepeat--;
+            }
+
+            keyNumberPrevious = keyNumber;
+        }
+</script>
+
+<script>
+        // TETRIS KEYPAD PROCESSOR - simplest logic, only one key at the time
+        // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+        function updateKeypadSnapshot() {
+            keypadSnapshot = $keypad[0];
+
+            if (keypadSnapshot > 0) {
+                tempA = keypadSnapshot - 1;
+                tempB = keypadSnapshot & tempA;
+                
+                if (tempB !== 0) {
+                    keypadSnapshot = 0;   // reset when more than one key is pressed
+                }
+            }
+        }
+
+        function updateKeyNumber() {
+            tempA = keypadSnapshot;
+            keyNumber = 0;
+
+            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
+                if (tempA & 1) {
+                    keyNumber = tempB;   // no break - constant execution time
+                }
+
+                tempA = tempA >> 1;
+            }
+        }
+        
+        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+            timerKeyRepeat = DEFINE_REPEAT_OFF;
+        
+            if (key === DEFINE_KEY_DOWN) {
+                timerKeyRepeat = repeatDown;
+            } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
+                timerKeyRepeat = repeatArrows;
+            }
+        }
+
+        function processKeypad() {
+            updateKeypadSnapshot();
+            updateKeyNumber();
+
+            if (keyNumberPrevious === keyNumber) {
+                key = 0;
+
+                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
+                    key = keyNumber;
+                    updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                }
+            } else {
+                key = keyNumber;
+                updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
+                flagKeyLock = 0;
+            }
+
+            if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
+                timerKeyRepeat--;
+            }
+            
+            keyNumberPrevious = keyNumber;
+        }
+</script>

@@ -2,510 +2,514 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
-    <title>Tetris for microcontrollers</title>
+    <title>Simple Tetris for microcontrollers</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
     <script>
-        // https://github.com/robertrypula/simple-tetris
-        // Robert Rypuła
-
         /*
-          - this Tetris game was made for educational purposes
-          - the game code (except simulation wrapper) has no JS syntactic sugar
-          - no multiplication or division
-          - it's optimized for 8 bit machines (all variables could be int8_t)
-          - you can easily port this code to any other language
+            Simple Tetris
 
-          If you find the code useful please Star the project
-          on GitHub - this really gives me a kick for making more
-          stuff like that. Thanks in advance! :)
+            - It can run on CPUs with very small word size like 6-bit or even 4-bit with some adjustments
+            - This Tetris game was made for educational purposes
+            - The game code (except simulation wrapper) has no JS syntactic sugar
+            - No multiplication or division
+            - Mostly global variables, very little stack variables
+            - You can easily port this code to any other language (including your own assembly)
+
+            If you find the code useful please Star the project
+            on GitHub - this really gives me a kick for making more
+            stuff like that. Thanks in advance! :)
+          
+          
+            https://github.com/robertrypula/simple-tetris
+            (c) Robert Rypuła 2022 - 2026
+            
+            
+            TODO:
+                - flags in single variable
         */
-
-        const $ports = { output: [], input: 0 };
+       
+        // ---------------------------------------------------------------------------------------------------------
+        // defines - find and replace in the code before compiling into your own programming language or assembly
+               
+        const DEFINE_WORD_SIZE = 8;
+        const DEFINE_WORD_MAX_VALUE = (1 << DEFINE_WORD_SIZE) - 1;
+        const DEFINE_SIZE_X = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
+        const DEFINE_SIZE_Y = 16;
+        const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
+        const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
+        const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
+        const DEFINE_ROW_EMPTY = 0;
+        const DEFINE_REPEAT_OFF = 30;                // bigger than the highest repeat delay/rate value
+        const DEFINE_REPEAT_DELAY_DOWN = 4;          // every X frame
+        const DEFINE_REPEAT_DELAY_ARROWS = 10;       // every X frame
+        const DEFINE_REPEAT_RATE_DOWN = 2;           // every X frame
+        const DEFINE_REPEAT_RATE_ARROWS = 2;         // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;  // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MIN = 5;        // every X frame
+        const DEFINE_TIME_MS_PER_FRAME = 16;         // 16ms/frame is 62.5 Hz refresh rate
+        const DEFINE_TIME_MS_LOOP_TOO_SLOW = 35;     // detect slow loop refresh rate (slow CPU on real device)
+        const DEFINE_KEY_DOWN = 1;
+        const DEFINE_KEY_LEFT = 2;
+        const DEFINE_KEY_RIGHT = 3;
+        const DEFINE_KEY_ROTATE = 4;
+        const DEFINE_KEY_NEW_GAME = 5;
+        const DEFINE_KEYPAD_BITS = 5;
+        const DEFINE_TETROMINO_SHAPE_MAX = 7;
+        const DEFINE_TETROMINO_SHAPE_AFTER_RESET = 0;
+        const DEFINE_NEW_TETROMINO_X = (DEFINE_SIZE_X - 4) >> 1;
+        const DEFINE_NEW_TETROMINO_Y = 0;
+        const DEFINE_NEW_TETROMINO_ROTATION = 0;
 
         // ---------------------------------------------------------------------------------------------------------
+        // variables - stored in RAM or custom CPU registers address space
 
-        // variables (RAM or registers)
-        let gameInProgress = 0;
-        let pixColor = 0;
-        let tActive = 0;
-        let tXCurr = 0;
-        let tYCurr = 0;
-        let tRCurr = 0;
-        let tXNext = 0;
-        let tYNext = 0;
-        let tRNext = 0;
-        let key = 0;
-        let keyRaw = 0;
-        let keyRawPrev = 0;
-        let keyRepeatCount = 0;
-        let keyIdx = 0;
-        let waitKeyChange = 0;
-        let randomT = 0;
-        let autoDown = 0;
-        let autoDownThreshold = 0;
-        let tempA = 0;
-        let tempB = 0;
-        let tempC = 0;
-        let tempD = 0;
+        let $keypad = [0];
+        let $display = [
+            0b00000000,  // row #0
+            0b00000000,  // row #1 
+            0b00000000,  // row #2
+            0b00000000,  // row #3 
+            0b00000000,  // row #4
+            0b00000000,  // row #5 
+            0b00000000,  // row #6
+            0b00000000,  // row #7
+            0b00000000,  // row #8
+            0b00000000,  // row #9 
+            0b00000000,  // row #10
+            0b00000000,  // row #11
+            0b00000000,  // row #12
+            0b00000000,  // row #13
+            0b00000000,  // row #14
+            0b00000000,  // row #15
+        ];
+        let $timeMs = [0];
+        let timeMsPrevious = 0;
+        let timeMsAccumulator = 0;
+        let timeMsDiffMin = 0;
+        let timeMsDiffMax = 0;
+        let flagGameActive = 0;
+        let flagErase = 0;
+        let flagKeyLock = 0;
+        let tX = 0;
+        let tY = 0;
+        let tR = 0;
+        let tShape = 0;
+        let tShapeRandomizer = 0;
+        let tBaseIndex = 0;
         let x = 0;
         let y = 0;
         let yy = 0;
-        let sPix_x = 0;
-        let sPix_y = 0;
-        let gPix_x = 0;
-        let gPix_y = 0;
-        let gPix_ret = 0;
-        let sPixRow_idx = 0;
-        let sPixRow_val = 0;
-        let gPixRow_idx = 0;
-        let gPixRow_ret = 0;
-        let gTPix_x = 0;
-        let gTPix_y = 0;
-        let gTPix_rot = 0;
-        let gTPix_ret = 0;
-        let nextTCollision_ret = 0;
+        let tempA = 0;
+        let tempB = 0;
+        let tempC = 0;
+        let key = 0;
+        let keyNumber = 0;
+        let keyNumberPrevious = 0;
+        let timerKeyRepeat = 0;
+        let timerAutoDown = 0;
+        let autoDownDelay = 0;
 
-        // constants that could be stored in program memory (ROM)
-        const ZERO = 0;
-        const ONE = 1;
-        const TWO = 2;
-        const THREE = 3;
-        const FOUR = 4;
-        const SEVEN = 7;            // adjust according to SIZE_X
-        const FIFTEEN = 15;
-        const SIZE_X = 8;
-        const SIZE_Y = 16;
-        const PIX_ROW_FULL = 0xFF;  // adjust according to SIZE_X
-        const AUTO_DOWN_INIT = 60;
-        const KEY_LEFT = 0b00000001;
-        const KEY_ROTATE = 0b00000010;
-        const KEY_NEW = 0b00000100;
-        const KEY_DOWN = 0b00001000;
-        const KEY_RIGHT = 0b00010000;
-        const T_TOTAL = 7;
-        const KEY_DELAY = [
-            0,   // unknown key
-            10,  // 'left' key      DELAY_MEDIUM
-            30,  // 'rotate' key    DELAY_SLOW
-            30,  // 'new game' key  DELAY_SLOW
-            2,   // 'down' key      DELAY_FAST
-            10,  // 'right' key     DELAY_MEDIUM
-        ];
-        const KEY_RATE = [
-            0,   // unknown key
-            2,   // 'left' key       RATE_FAST
-            30,  // 'rotate' key     RATE_SLOW
-            30,  // 'new game' key   RATE_SLOW
-            2,   // 'down' key       RATE_FAST
-            2,   // 'right' key      RATE_FAST
-        ];
-        const TETROMINO = [   
-            0b00000100, // 0: 'I' shape
-            0b00000100,
-            0b11110100,
-            0b00000100,
-            0b00000010,
-            0b11110010,
-            0b00000010,
-            0b00000010,
-            0b00000100, // 1: 'J' shape
-            0b11100100,
-            0b00101100,
-            0b00000000,
-            0b00000110,
-            0b10000100,
-            0b11100100,
-            0b00000000,
-            0b00000100, // 2: 'L' shape
-            0b00100100,
-            0b11100110,
-            0b00000000,
-            0b00000110,
-            0b11100010,
-            0b10000010,
-            0b00000000,
-            0b00000010, // 3: 'T' shape
-            0b11100110,
-            0b01000010,
-            0b00000000,
-            0b00001000,
-            0b01001100,
-            0b11101000,
-            0b00000000,
-            0b00000000, // 4: 'O' shape
-            0b11001100,
-            0b11001100,
-            0b00000000,
-            0b00000000,
-            0b11001100,
-            0b11001100,
-            0b00000000,
-            0b00001000, // 5: 'S' shape
-            0b01101100,
-            0b11000100,
-            0b00000000,
-            0b01101000,
-            0b11001100,
-            0b00000100,
-            0b00000000,
-            0b00000100, // 6: 'Z' shape
-            0b11001100,
-            0b01101000,
-            0b00000000,
-            0b11000100,
-            0b01101100,
-            0b00001000,
-            0b00000000
+
+        // ---------------------------------------------------------------------------------------------------------
+        // constants - stored in data ROM
+        
+        /*
+            Word size vs ROM organization analysis:
+            
+                - 16 bit+   You can compress 4 rotation rows in TWO BYTES
+                            to save memory (4 * 4 bit = 16 bit).
+                            Adjustement needed:
+                                - prepareTetrominoAddress
+                                - getTetrominoPixel
+                                
+                - 8 bit+    You can compress 2 rotation rows in ONE BYTE
+                            to save memory (2 * 4 bit = 8 bit).
+                            Adjustement needed:
+                                - prepareTetrominoAddress
+                                - getTetrominoPixel
+                                
+                - < 8 bit   No compression possible anymore. Dedicated memory 
+                            location is needed for each rotation row.
+                
+                - 7 bit     It's the lowest you can get (2^7 = 128) to directly map 
+                            all ROM values (7 * 4 * 4 + 6 * 2 = 124)
+                
+                - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
+                
+                - 5 bit     32 ROM rows and max 32 ROM columns 
+                            Adjustement needed:
+                                - DEFINE_KEY_ROTATE & DEFINE_KEY_NEW_GAME won't fit anymore
+                                - solution might be to flip ROM row/column
+                                - DEFINE_AUTO_DOWN_DELAY_NEW_GAME value needs to stay below 32
+                                
+                - 4 bit     16 ROM rows and max 16 ROM columns 
+                            With some code modifications that's the absolute 
+                            lowest we can get. Each register and ALU can process 
+                            numbers in range from -8 to 7 or from 0 to 15.
+        */
+        const ROM_TETROMINOS = [
+            [0b0000, 0b0100, 0b0000, 0b0010], // 0: 'I' shape
+            [0b0000, 0b0100, 0b1111, 0b0010],
+            [0b1111, 0b0100, 0b0000, 0b0010],
+            [0b0000, 0b0100, 0b0000, 0b0010],
+            
+            [0b0000, 0b0100, 0b0000, 0b0110], // 1: 'L' shape
+            [0b0010, 0b0100, 0b1110, 0b0010],
+            [0b1110, 0b0110, 0b1000, 0b0010],
+            [0b0000, 0b0000, 0b0000, 0b0000],
+            
+            [0b0000, 0b0000, 0b0000, 0b0000], // 2: 'O' shape
+            [0b1100, 0b1100, 0b1100, 0b1100],
+            [0b1100, 0b1100, 0b1100, 0b1100],
+            [0b0000, 0b0000, 0b0000, 0b0000],
+            
+            [0b0000, 0b1000, 0b0110, 0b1000], // 3: 'S' shape
+            [0b0110, 0b1100, 0b1100, 0b1100],
+            [0b1100, 0b0100, 0b0000, 0b0100],
+            [0b0000, 0b0000, 0b0000, 0b0000],
+            
+            [0b0000, 0b0010, 0b0000, 0b1000], // 4: 'T' shape
+            [0b1110, 0b0110, 0b0100, 0b1100],
+            [0b0100, 0b0010, 0b1110, 0b1000],
+            [0b0000, 0b0000, 0b0000, 0b0000],
+            
+            [0b0000, 0b0100, 0b0000, 0b0110], // 5: 'J' shape
+            [0b1110, 0b0100, 0b1000, 0b0100],
+            [0b0010, 0b1100, 0b1110, 0b0100],
+            [0b0000, 0b0000, 0b0000, 0b0000],
+            
+            [0b0000, 0b0100, 0b1100, 0b0100], // 6: 'Z' shape
+            [0b1100, 0b1100, 0b0110, 0b1100],
+            [0b0110, 0b1000, 0b0000, 0b1000],
+            [0b0000, 0b0000, 0b0000, 0b0000]
         ];
 
-        function sPixRow() {
-            $ports.output[sPixRow_idx] = sPixRow_val;
-        }
+        
+        // ---------------------------------------------------------------------------------------------------------
+        // program - stored in program ROM
 
-        function sPix() {
-            tempA = SEVEN - sPix_x;  // SIZE_X - 1
-            tempB = ONE << tempA;
-            gPixRow_idx = sPix_y;
-            gPixRow();
-            tempC = gPixRow_ret;
-            if (pixColor) {
-                tempC = tempC | tempB;
+        function setPixel(pX, pY) {
+            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
+            tempA = 1 << tempA;
+            tempB = $display[pY];
+            
+            if (flagErase) {
+                tempA = ~tempA;
+                tempA = tempA & tempB;
             } else {
-                tempB = ~tempB;
-                tempC = tempC & tempB;
+                tempA = tempA | tempB;
             }
-            sPixRow_idx = sPix_y;
-            sPixRow_val = tempC;
-            sPixRow();
+
+            $display[pY] = tempA;
         }
 
-        function gPixRow() {
-            gPixRow_ret = $ports.output[gPixRow_idx];
-        }
+        function getPixel(pX, pY) {
+            // with uint it's just: pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y
+            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {     
+                return 1;
+            }
 
-        function gPix() {
-            gPix_ret = ZERO;
-            tempA = gPix_x < ZERO;
-            if (tempA) {
-                gPix_ret = ONE;
-            }
-            tempA = gPix_y < ZERO;
-            if (tempA) {
-                gPix_ret = ONE;
-            }
-            tempA = SIZE_X <= gPix_x;
-            if (tempA) {
-                gPix_ret = ONE;
-            }
-            tempA = SIZE_Y <= gPix_y;
-            if (tempA) {
-                gPix_ret = ONE;
-            }
-            if (gPix_ret) {
-                return;
-            }
-            tempA = SEVEN;   // SIZE_X - 1
-            tempA = tempA - gPix_x;
-            tempB = ONE << tempA;
-            gPixRow_idx = gPix_y;
-            gPixRow();
-            tempC = gPixRow_ret & tempB;
-            if (tempC) {
-                gPix_ret = ONE;
-            } else {
-                gPix_ret = ZERO;
-            }
-        }
+            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
+            tempA = 1 << tempA;
+            tempB = $display[pY];
+            tempA = tempA & tempB;
 
-        function gTPix() {
-            tempA = gTPix_rot & ONE;
-            tempA = tempA << TWO;
-            tempB = gTPix_x + tempA;
-            tempB = SEVEN - tempB;
-            tempD = tActive << THREE;
-            tempC = tempD;
-            tempD = gTPix_rot >> ONE;
-            tempD = tempD << TWO;
-            tempC = tempC + tempD;
-            tempC = tempC + gTPix_y;
-            tempA = TETROMINO[tempC];
-            tempD = ONE << tempB;
-            tempD = tempA & tempD;
-            if (tempD) {
-                gTPix_ret = ONE;
-            } else {
-                gTPix_ret = ZERO;
-            }
-        }
-
-        function nextTCollision() {
-            y = ZERO;
-            while (true) {
-                tempA = y < FOUR;
-                if (tempA) {
-                    x = ZERO;
-                    while (true) {
-                        tempA = x < FOUR;
-                        if (tempA) {
-                            gTPix_x = x;
-                            gTPix_y = y;
-                            gTPix_rot = tRNext;
-                            gTPix();
-                            if (gTPix_ret) {
-                                gPix_x = tXNext + x;
-                                gPix_y = tYNext + y;
-                                gPix();
-                                if (gPix_ret) {
-                                    nextTCollision_ret = ONE;
-                                    return;
-                                }
-                            }
-                            x = x + ONE;
-                            continue;
-                        }
-                        break;
-                    }
-                    y = y + ONE;
-                    continue;
-                }
-                break;
-            }
-            nextTCollision_ret = ZERO;
-        }
-
-        function drawCurrT() {
-            y = ZERO;
-            while (true) {
-                tempA = y < FOUR;
-                if (tempA) {
-                    x = ZERO;
-                    while (true) {
-                        tempA = x < FOUR;
-                        if (tempA) {
-                            gTPix_x = x;
-                            gTPix_y = y;
-                            gTPix_rot = tRCurr;
-                            gTPix();
-                            if (gTPix_ret) {
-                                sPix_x = tXCurr + x;
-                                sPix_y = tYCurr + y;
-                                sPix();
-                            }
-                            x = x + ONE;
-                            continue;
-                        }
-                        break;
-                    }
-                    y = y + ONE;
-                    continue;
-                }
-                break;
-            }
-        }
-
-        function newCurrT() {
-            tXCurr = TWO;
-            tYCurr = ZERO;
-            tRCurr = ZERO;
-            tActive = randomT;
-            waitKeyChange = ONE;
-        }
-
-        function nextTToCurr() {
-            tXNext = tXCurr;
-            tYNext = tYCurr;
-            tRNext = tRCurr;
-        }
-
-        function currTToNext() {
-            tXCurr = tXNext;
-            tYCurr = tYNext;
-            tRCurr = tRNext;
-        }
-
-        function newGame() {
-            y = ZERO;
-            while (true) {
-                tempA = y < SIZE_Y;
-                if (tempA) {
-                    sPixRow_idx = y;
-                    sPixRow_val = ZERO;
-                    sPixRow();
-                    y = y + ONE;
-                    continue;
-                }
-                break;
-            }
-            newCurrT();
-            nextTToCurr();
-            gameInProgress = ONE;
-            randomT = ZERO;
-            autoDown = ZERO;
-            autoDownThreshold = AUTO_DOWN_INIT;
-            waitKeyChange = ZERO;
-        }
-
-        function fullLines() {
-            y = FIFTEEN;   // SIZE_Y - 1
-            while (true) {
-                tempA = ZERO <= y;
-                if (tempA) {
-                    gPixRow_idx = y;
-                    gPixRow();
-                    tempA = gPixRow_ret === PIX_ROW_FULL;
-                    if (tempA) {
-                        yy = y;
-                        while (true) {
-                            tempA = ONE <= yy;
-                            if (tempA) {
-                                sPixRow_idx = yy;
-                                gPixRow_idx = yy - ONE;
-                                gPixRow();
-                                sPixRow_val = gPixRow_ret;
-                                sPixRow();
-                                yy = yy - ONE;
-                                continue;
-                            }
-                            break;
-                        }
-                        sPixRow_idx = ZERO;
-                        sPixRow_val = ZERO;
-                        sPixRow();
-                        y = y + ONE; // we have to check the same line again as pixels fell off one level "down"
-                        autoDownThreshold = autoDownThreshold - ONE;
-                    }
-                    y = y - ONE;
-                    continue;
-                }
-                break;
-            }
-        }
-
-        function gameCore() {
-            pixColor = ZERO;
-            drawCurrT(); // remove current Tetromino from the board
-            pixColor = ONE;
-            nextTCollision();
-            if (nextTCollision_ret) {
-                drawCurrT(); // add current Tetromino back to the board
-                tempA = key === KEY_DOWN;
-                if (tempA) {
-                    fullLines();
-                    newCurrT();
-                    nextTToCurr();
-                    nextTCollision();
-                    if (nextTCollision_ret) { // check if game is still running...
-                        gameInProgress = ZERO;
-                    } else {
-                        gameInProgress = ONE;
-                    }
-                    drawCurrT(); // ...and draw new tetromino
-                }
-            } else {
-                currTToNext(); // next becomes current...
-                drawCurrT(); // ...and then we can draw it
-            }
-        }
-
-        function findKeyIdx() {
-            keyIdx = ZERO;
-            tempA = keyRaw;
-            while (tempA) {
-                keyIdx = keyIdx + ONE;
-                tempB = tempA === ONE;
-                if (tempB) {
-                    break;
-                }
-                tempA = tempA >> ONE;
-            }
-        }
-
-        function readKey() {
-            keyRaw = $ports.input;
-            findKeyIdx();
-            tempA = keyRawPrev === keyRaw;
-            if (tempA) {
-                key = ZERO;
-                if (keyRaw) {
-                    if (waitKeyChange) {
-                        tempA = ZERO;
-                    } else {
-                        tempA = ONE;
-                    }
-                    if (tempA) {
-                        tempA = keyRepeatCount === ZERO;
-                        if (tempA) {
-                            key = keyRaw;
-                            keyRepeatCount = KEY_RATE[keyIdx];
-                        }
-                    }
-                }
-            } else {
-                key = keyRaw;
-                keyRepeatCount = KEY_DELAY[keyIdx];
-                waitKeyChange = ZERO;
-            }
-            keyRepeatCount = keyRepeatCount - ONE;
-            keyRawPrev = keyRaw;
+            return tempA ? 1 : 0;
         }
         
-        function keyActions() {
-            tempA = key === KEY_ROTATE;
-            if (tempA) {
-                tRNext = tRCurr + ONE;
-                tRNext = tRNext & THREE;
-                return;
+        function prepareTetrominoAddress() {
+            tBaseIndex = tShape << 2;
+        }
+
+        function getTetrominoPixel(tpX, tpY) {
+            tempA = tBaseIndex + tpY;
+            tempB = ROM_TETROMINOS[tempA][tR];
+            tempA = 3 - tpX;
+            tempA = 1 << tempA;
+            tempA = tempA & tempB;
+
+            return tempA ? 1 : 0;
+        }
+
+        function isTetrominoColliding() {
+            prepareTetrominoAddress();
+            tempC = 0;
+        
+            for (y = 0; y < 4; y++) {
+                for (x = 0; x < 4; x++) {
+                    tempD = getTetrominoPixel(x, y);
+                    
+                    if (tempD & getPixel(tX + x, tY + y)) {
+                        tempC = 1;
+                    }
+                }
             }
-            tempA = key === KEY_RIGHT;
-            if (tempA) {
-                tXNext = tXCurr + ONE;
-                return;
+
+            return tempC;
+        }
+
+        function drawTetromino() {
+            prepareTetrominoAddress();
+            
+            for (y = 0; y < 4; y++) {
+                for (x = 0; x < 4; x++) {
+                    if (getTetrominoPixel(x, y)) {
+                        setPixel(tX + x, tY + y);
+                    }
+                }
             }
-            tempA = key === KEY_DOWN;
-            if (tempA) {
-                tYNext = tYCurr + ONE;
-                return;
+        }
+
+        function clearFullRows() {
+            y = DEFINE_SIZE_Y_MINUS_ONE;
+            
+            for (yy = DEFINE_SIZE_Y_MINUS_ONE; yy >= 0; yy--) {
+                tempA = $display[yy];
+                
+                if (tempA === DEFINE_ROW_FULL) {
+                    if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
+                        autoDownDelay--;
+                    }
+                } else {
+                    if (yy !== y) {
+                        $display[y] = tempA;
+                    }
+                    y--;
+                }
             }
-            tempA = key === KEY_LEFT;
-            if (tempA) {
-                tXNext = tXCurr - ONE;
-                return;
+            
+            while (y >= 0) {
+                $display[y] = DEFINE_ROW_EMPTY;
+                y--;
             }
-            tempA = key === KEY_NEW;
-            if (tempA) {
-                newGame();
+        }
+        
+        function newTetromino() {
+            tX = DEFINE_NEW_TETROMINO_X;
+            tY = DEFINE_NEW_TETROMINO_Y;
+            tR = DEFINE_NEW_TETROMINO_ROTATION;
+            tShape = tShapeRandomizer;
+            flagKeyLock = 1;
+        }
+
+        function actionNewGame() {
+            for (y = 0; y < DEFINE_SIZE_Y; y++) {
+                $display[y] = DEFINE_ROW_EMPTY;
+            }
+
+            newTetromino();
+      
+            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
+            timerAutoDown = autoDownDelay;
+            flagGameActive = 1;
+            flagKeyLock = 0;      
+            flagErase = 0;
+            drawTetromino();
+        }
+        
+        function actionRotate() {
+            tR = (tR + 1) & 0x3;
+            
+            if (isTetrominoColliding()) {
+                tR = (tR - 1) & 0x3;
+            }
+        }
+
+        function actionRight() {
+            tX++;
+            
+            if (isTetrominoColliding()) {
+                tX--;
+            }
+        }
+
+        function actionLeft() {
+            tX--;
+            
+            if (isTetrominoColliding()) {
+                tX++;
+            }
+        }
+
+        function actionDown() {
+            tY++;
+            
+            if (isTetrominoColliding()) {
+                tY--;
+                drawTetromino(); 
+                
+                clearFullRows();
+                newTetromino();
+                flagGameActive = !isTetrominoColliding();
             }
         }
 
         function processKey() {
-            nextTToCurr();
-            keyActions();
-            if (gameInProgress) {
-                if (key) {
-                    gameCore();
+            if (key === DEFINE_KEY_NEW_GAME) {
+                actionNewGame();
+                return;
+            }
+
+            if (flagGameActive && key) {
+                flagErase = 1;
+                drawTetromino();
+                flagErase = 0;
+                
+                if (key === DEFINE_KEY_ROTATE) {
+                    actionRotate();
+                } else if (key === DEFINE_KEY_RIGHT) {
+                    actionRight();
+                } else if (key === DEFINE_KEY_LEFT) {
+                    actionLeft();
+                } else if (key === DEFINE_KEY_DOWN) {
+                    actionDown();
                 }
+                
+                drawTetromino();
             }
         }
 
-        function loop60Hz() {
-            readKey();
-            processKey();
-            tempA = autoDownThreshold <= autoDown;
-            if (tempA) {
-                autoDown = ZERO;
-                tempA = key === KEY_DOWN;
-                if (tempA) {
-                } else {
-                    key = KEY_DOWN;
-                    processKey();
+        function updateKeyNumber() {
+            tempA = $keypad[0];
+            keyNumber = 0;
+
+            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
+                if (tempA & 1) {
+                    keyNumber = tempB;
+                    break;                 // least significant bit wins - for example DOWN key before arrows
                 }
+
+                tempA = tempA >> 1;
             }
-            autoDown = autoDown + ONE;
-            randomT = randomT + ONE;
-            tempA = T_TOTAL <= randomT;
-            if (tempA) {
-                randomT = randomT - T_TOTAL;
+        }
+        
+        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+            timerKeyRepeat = DEFINE_REPEAT_OFF;
+        
+            if (key === DEFINE_KEY_DOWN) {
+                timerKeyRepeat = repeatDown;
+            } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
+                timerKeyRepeat = repeatArrows;
+            }
+        }
+
+        function processKeypad() {
+            updateKeyNumber();
+
+            if (keyNumberPrevious === keyNumber) {
+                key = 0;
+
+                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
+                    key = keyNumber;
+                    updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                }
+            } else {
+                key = keyNumber;
+                updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
+                flagKeyLock = 0;
+            }
+
+            if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
+                timerKeyRepeat--;
+            }
+            
+            keyNumberPrevious = keyNumber;
+        }
+        
+        function processAutoDown() {
+            if (!flagGameActive) {
+                return;
+            }
+            
+            if (key === DEFINE_KEY_DOWN) {
+                timerAutoDown = autoDownDelay;
+            } else if (timerAutoDown === 0) {
+                timerAutoDown = autoDownDelay;
+                triggerKeyDown();
+            }
+
+            if (timerAutoDown) {
+                timerAutoDown--;
+            }
+        }
+        
+        function processRandomizer() {
+            tShapeRandomizer++;
+
+            if (tShapeRandomizer >= DEFINE_TETROMINO_SHAPE_MAX) {
+                tShapeRandomizer -= DEFINE_TETROMINO_SHAPE_MAX;
+            }
+        }
+        
+        function triggerKeyNewGame() {
+            key = DEFINE_KEY_NEW_GAME;
+            processKey();
+        }
+
+        function triggerKeyDown() {
+            key = DEFINE_KEY_DOWN;
+            processKey();
+        }
+        
+        function processTimeMs() {
+            tempA = $timeMs[0];
+            tempB = tempA - timeMsPrevious; // on custom made CPU even when tempA overflows the diff will be still OK
+
+            if (timeMsPrevious === 0) {
+                timeMsPrevious = tempA;
+                return;
+            }
+
+            // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
+            if (tempB > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                // tempB = DEFINE_TIME_MS_PER_FRAME;
+            }
+
+            if (tempB < timeMsDiffMin) {
+                timeMsDiffMin = tempB;
+            }
+            
+            if (tempB > timeMsDiffMax) {
+                timeMsDiffMax = tempB;
+            }
+            
+            timeMsPrevious = tempA;
+            timeMsAccumulator += tempB;
+        }
+        
+        function $setup() {
+            tShapeRandomizer = DEFINE_TETROMINO_SHAPE_AFTER_RESET;
+            timeMsPrevious = 0;
+            timeMsAccumulator = 0;
+            timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
+            timeMsDiffMax = 0;
+            triggerKeyNewGame();
+        }
+
+        function $loop() {
+            processTimeMs();
+
+            while (timeMsAccumulator >= DEFINE_TIME_MS_PER_FRAME) {
+                processKeypad();
+                processKey();
+                processAutoDown();
+                processRandomizer();
+                
+                timeMsAccumulator -= DEFINE_TIME_MS_PER_FRAME;
+            }
+            
+            // Debug on real device:
+            // TODO stop the game on real device and draw SLOW text on the board
+            $display[14] = timeMsDiffMin;
+            $display[15] = timeMsDiffMax;
+            
+            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
+                    $display[y] = DEFINE_ROW_FULL;
+                }
+                simulationWrapper.stop('Game loop refresh rate too slow!!');  // in JavaScript
+                // while (true);                                              // on custom CPU
             }
         }
 
@@ -515,25 +519,21 @@
             inputKeys;
             outputSizeX;
             outputSizeY;
-            ports;
-            loop;
-            frameCount = 0;
+            hooks;
+            loopCount;
+            frameCount;
+            debugTimeStepMs;
+            flagStop;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, ports, loop) {
+            constructor(inputKeys, outputSizeX, outputSizeY, hooks, debugTimeStepMs) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
-                this.ports = ports;
-                this.loop = loop;
-            }
-
-            requestAnimationFrameHandler() {
-                this.loop();
-                this.renderOutput();
-                this.renderInput();
-                this.frameCount++;
-
-                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
+                this.hooks = hooks;
+                this.loopCount = 0;
+                this.frameCount = 0;
+                this.debugTimeStepMs = debugTimeStepMs;
+                this.flagStop = false;
             }
 
             renderOutput() {
@@ -541,7 +541,7 @@
 
                 for (let y = 0; y < this.outputSizeY; y++) {
                     for (let x = 0; x < this.outputSizeX; x++) {
-                        const bit = this.ports.output[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
+                        const bit = this.hooks.display[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
 
                         outputPixelElements[y * this.outputSizeX + x].style.opacity = bit ? '1' : '0.05';
                     }
@@ -549,9 +549,9 @@
             }
 
             renderInput() {
-                Object.keys(this.inputKeys).forEach((code, index) => {
-                    const isHigh = (this.ports.input >>> index) & 1;
-                    const classList = document.querySelector(`#input div[code=${code}]`).classList;
+                this.inputKeys.forEach((keyDefinition) => {
+                    const isHigh = (this.hooks.keypad[0] >>> keyDefinition.bit) & 1;
+                    const classList = document.querySelector(`#input div[code="${keyDefinition.code}"]`).classList;
 
                     isHigh ? classList.add('pressed') : classList.remove('pressed');
                 });
@@ -566,13 +566,13 @@
             }
 
             inputHandler(event, code, isUp) {
-                const position = Object.keys(this.inputKeys).indexOf(code);
+                const keyDefinition = this.inputKeys.find(key => key.code === code);
 
-                if (position !== -1) {
+                if (keyDefinition) {
                     event.preventDefault();
-                    this.ports.input = isUp
-                        ? this.bitClear(this.ports.input, position)
-                        : this.bitSet(this.ports.input, position);
+                    this.hooks.keypad[0] = isUp
+                        ? this.bitClear(this.hooks.keypad[0], keyDefinition.bit)
+                        : this.bitSet(this.hooks.keypad[0], keyDefinition.bit);
                 }
             }
 
@@ -591,20 +591,22 @@
                 divElement.classList.add('clearfix');
                 outputElement.append(divElement);
 
-                this.ports.output = [];
-                for (let y = 0; y < this.outputSizeY; y++) {
-                    this.ports.output.push(0);
+                if (this.hooks.display.length != this.outputSizeY) {                
+                    this.hooks.display.length = 0;
+                    for (let y = 0; y < this.outputSizeY; y++) {
+                        this.hooks.display.push(0);
+                    }
                 }
             }
 
             createHTMLElementsInput() {
                 const inputElement = document.getElementById('input');
 
-                Object.keys(this.inputKeys).forEach((code) => {
+                this.inputKeys.forEach((keyDefinition) => {
                     const inputKeyElement = document.createElement('div');
 
-                    inputKeyElement.setAttribute('code', code);
-                    inputKeyElement.innerHTML = this.inputKeys[code];
+                    inputKeyElement.setAttribute('code', keyDefinition.code);
+                    inputKeyElement.innerHTML = keyDefinition.label;
 
                     inputElement.append(inputKeyElement);
                 });
@@ -623,19 +625,68 @@
                     element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
                 });
             }
+            
+            callLoop(time) {
+                if (this.flagStop) {
+                    return;
+                }
+                this.hooks.timeMs[0] = Math.round(time);
+                this.hooks.loop();
+                this.loopCount++
+            }
+            
+            animationFrame(time) {
+                if (!this.debugTimeStepMs) {
+                    this.callLoop(time);
+                }
 
-            main() {
+                this.renderOutput();
+                this.renderInput();
+                this.frameCount++;
+
+                requestAnimationFrame(this.animationFrame.bind(this));
+            }
+            
+            stop(message) {
+                this.flagStop = true;
+                alert(message);
+            }
+
+            run() {
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
 
-                requestAnimationFrame(this.requestAnimationFrameHandler.bind(this));
-                // setInterval(this.requestAnimationFrameHandler.bind(this), 100);
+                this.hooks.setup();
+
+                requestAnimationFrame(this.animationFrame.bind(this));
+
+                if (this.debugTimeStepMs) {
+                    this.callLoop(this.loopCount * this.debugTimeStepMs);
+                    setInterval(() => this.callLoop(this.loopCount * this.debugTimeStepMs), 1000);
+                }
             }
         }
 
-        const inputKeys = { ArrowLeft: '<', ArrowUp: 'R', Enter: 'NEW', ArrowDown: `\\/`, ArrowRight: '>' };
-        const simulationWrapper = new SimulationWrapper(inputKeys, 8, 16, $ports, loop60Hz);
+        const simulationWrapper = new SimulationWrapper(
+            [ 
+                { code: 'ArrowLeft',  label: '<',    bit: 1 }, // DEFINE_KEY_LEFT = 2
+                { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
+                { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
+                { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
+                { code: 'ArrowRight', label: '>',    bit: 2 }  // DEFINE_KEY_RIGHT = 3
+            ],
+            DEFINE_SIZE_X, 
+            DEFINE_SIZE_Y,
+            {
+                timeMs: $timeMs,
+                keypad: $keypad,
+                display: $display,
+                setup: $setup,
+                loop: $loop
+            },
+            0
+        );
     </script>
 
     <style>
@@ -719,6 +770,11 @@
 
             text-align: center;
             cursor: pointer;
+            
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
         }
 
         #input > div.pressed {
@@ -736,7 +792,7 @@
     </style>
 </head>
 
-<body onload="simulationWrapper.main()">
+<body onload="simulationWrapper.run()">
 <div id="output"></div>
 <div id="input"></div>
 
@@ -746,7 +802,9 @@
     </div>
 
     <div>
-        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">https://github.com/robertrypula/simple-tetris</a>
+        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">
+            https://github.com/robertrypula/simple-tetris
+        </a>
     </div>
 </footer>
 </body>

@@ -1,0 +1,39 @@
+<script>
+labels = {
+    
+}
+pc = 
+$ = {
+   aluA: 0x01 
+   flag: 0x02
+   romC: 
+}
+romCode = [
+    [ '_____', $.aluA, $.flag, '+' 'start', 0x03 ]
+    [ 'start', 0x24, 0x03, '+',  '_____', 0x03 ]
+    
+    [ 'start |', '    if', '      ', 'keyN', ' ', 'goto end' ]
+    [ '      |', '      ', '      ', '    ', ' ', 'goto loop' ]
+    [ '      |', '      ', '      ', '    ', ' ', 'addAB()' ]
+    [ '      |', '      ', '      ', '    ', ' ', 'return' ]
+    [ '      |', 'return', '      ', '    ', ' ', '' ]       // ?
+    [ '      |', '      ', ' dst =', '    ', ' ', '', DEFINE_ROW_FULL ]
+    [ '      |', '      ', 'aluA =', 'dst ', ' ', '', 0 ]
+    [ 'loop  |', '      ', 'aluB =', '    ', ' ', '', 5 ]
+    [ '      |', '      ', ' res =', 'alu ', '+', '', 0 ]
+]
+romConst = [
+    
+]
+
+        let data   
+        let aluA
+        let aluB
+        let alu
+        let dest
+        let src
+        let romRow
+        let romCol
+        let rom
+        let $ms
+</script>
