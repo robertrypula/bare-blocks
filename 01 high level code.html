@@ -103,6 +103,7 @@
         let tempA = 0;
         let tempB = 0;
         let tempC = 0;
+        let tempD = 0;
         let key = 0;
         let keyNumber = 0;
         let keyNumberPrevious = 0;
@@ -232,7 +233,7 @@
             return tempA ? 1 : 0;
         }
 
-        function isTetrominoColliding() {
+        function isColliding() {
             prepareTetrominoAddress();
             tempC = 0;
         
@@ -311,7 +312,7 @@
         function actionRotate() {
             tR = (tR + 1) & 0x3;
             
-            if (isTetrominoColliding()) {
+            if (isColliding()) {
                 tR = (tR - 1) & 0x3;
             }
         }
@@ -319,7 +320,7 @@
         function actionRight() {
             tX++;
             
-            if (isTetrominoColliding()) {
+            if (isColliding()) {
                 tX--;
             }
         }
@@ -327,7 +328,7 @@
         function actionLeft() {
             tX--;
             
-            if (isTetrominoColliding()) {
+            if (isColliding()) {
                 tX++;
             }
         }
@@ -335,13 +336,13 @@
         function actionDown() {
             tY++;
             
-            if (isTetrominoColliding()) {
+            if (isColliding()) {
                 tY--;
                 drawTetromino(); 
                 
                 clearFullRows();
                 newTetromino();
-                flagGameActive = !isTetrominoColliding();
+                flagGameActive = !isColliding();
             }
         }
 
