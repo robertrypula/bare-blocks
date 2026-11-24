@@ -91,6 +91,9 @@
         let flagGameActive = 0;
         let flagErase = 0;
         let flagKeyLock = 0;
+        let flagGetPixel = 0;
+        let flagGetTetrominoPixel = 0;
+        let flagIsColliding = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
@@ -109,6 +112,8 @@
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
+        let pX = 0;
+        let pY = 0;
 
 
         // ---------------------------------------------------------------------------------------------------------
@@ -189,7 +194,7 @@
         // ---------------------------------------------------------------------------------------------------------
         // program - stored in program ROM
 
-        function setPixel(pX, pY) {
+        function setPixel() {
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempA = 1 << tempA;
             tempB = $display[pY];
@@ -204,49 +209,60 @@
             $display[pY] = tempA;
         }
 
-        function getPixel(pX, pY) {
+        function getPixel() {
             // with uint it's just: pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y
-            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {     
-                return 1;
+            if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {  
+                flagGetPixel = 1;
+                return;
             }
-
+            
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempA = 1 << tempA;
             tempB = $display[pY];
             tempA = tempA & tempB;
-
-            return tempA ? 1 : 0;
+            
+            if (tempA) {
+                flagGetPixel = 1;
+            } else {
+                flagGetPixel = 0;
+            }
         }
         
         function prepareTetrominoAddress() {
             tBaseIndex = tShape << 2;
         }
 
-        function getTetrominoPixel(tpX, tpY) {
-            tempA = tBaseIndex + tpY;
+        function getTetrominoPixel() {
+            tempA = tBaseIndex + y;
             tempB = ROM_TETROMINOS[tempA][tR];
-            tempA = 3 - tpX;
+            tempA = 3 - x;
             tempA = 1 << tempA;
             tempA = tempA & tempB;
 
-            return tempA ? 1 : 0;
+            if (tempA) {
+                flagGetTetrominoPixel = 1;
+            } else {
+                flagGetTetrominoPixel = 0;
+            }
         }
 
-        function isTetrominoColliding() {
+        function isColliding() {
             prepareTetrominoAddress();
-            tempC = 0;
+            flagIsColliding = 0;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    tempD = getTetrominoPixel(x, y);
-                    
-                    if (tempD & getPixel(tX + x, tY + y)) {
-                        tempC = 1;
+                    getTetrominoPixel();
+                    pX = tX + x;
+                    pY = tY + y;
+                    getPixel();
+                    if (flagGetPixel) {
+                        if (flagGetTetrominoPixel) {
+                            flagIsColliding = 1;
+                        }
                     }
                 }
             }
-
-            return tempC;
         }
 
         function drawTetromino() {
@@ -254,8 +270,12 @@
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    if (getTetrominoPixel(x, y)) {
-                        setPixel(tX + x, tY + y);
+                    getTetrominoPixel();
+                    
+                    if (flagGetTetrominoPixel) {
+                        pX = tX + x;
+                        pY = tY + y;
+                        setPixel();
                     }
                 }
             }
@@ -310,38 +330,48 @@
         
         function actionRotate() {
             tR = (tR + 1) & 0x3;
+            isColliding();
             
-            if (isTetrominoColliding()) {
+            if (flagIsColliding) {
                 tR = (tR - 1) & 0x3;
             }
         }
 
         function actionRight() {
             tX++;
+            isColliding();
             
-            if (isTetrominoColliding()) {
+            if (flagIsColliding) {
                 tX--;
             }
         }
 
         function actionLeft() {
             tX--;
+            isColliding();
             
-            if (isTetrominoColliding()) {
+            if (flagIsColliding) {
                 tX++;
             }
         }
 
         function actionDown() {
             tY++;
+            isColliding();
             
-            if (isTetrominoColliding()) {
+            if (flagIsColliding) {
                 tY--;
                 drawTetromino(); 
                 
                 clearFullRows();
                 newTetromino();
-                flagGameActive = !isTetrominoColliding();
+                isColliding();
+                
+                if (flagIsColliding) {
+                    flagGameActive = 0;
+                } else {
+                    flagGameActive = 1;
+                }
             }
         }
 
@@ -384,13 +414,15 @@
             }
         }
         
-        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+        function updateTimerKeyRepeat() {
             timerKeyRepeat = DEFINE_REPEAT_OFF;
         
             if (key === DEFINE_KEY_DOWN) {
-                timerKeyRepeat = repeatDown;
-            } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
-                timerKeyRepeat = repeatArrows;
+                timerKeyRepeat = tempA;
+            } else if (key === DEFINE_KEY_LEFT) {
+                timerKeyRepeat = tempB;
+            } else if (key === DEFINE_KEY_RIGHT) {
+                timerKeyRepeat = tempB;
             }
         }
 
@@ -402,11 +434,15 @@
 
                 if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
                     key = keyNumber;
-                    updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                    tempA = DEFINE_REPEAT_RATE_DOWN;
+                    tempB = DEFINE_REPEAT_RATE_ARROWS;
+                    updateTimerKeyRepeat();
                 }
             } else {
                 key = keyNumber;
-                updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
+                tempA = DEFINE_REPEAT_DELAY_DOWN;
+                tempB = DEFINE_REPEAT_DELAY_ARROWS;
+                updateTimerKeyRepeat();
                 flagKeyLock = 0;
             }
 
