@@ -32,8 +32,8 @@
         const DEFINE_WORD_MAX_VALUE = (1 << DEFINE_WORD_SIZE) - 1;
         const DEFINE_SIZE_X = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
         const DEFINE_SIZE_Y = 16;
-        const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
-        const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
+        const DEFINE_SIZE_X_M1 = DEFINE_SIZE_X - 1;
+        const DEFINE_SIZE_Y_M1 = DEFINE_SIZE_Y - 1;
         const DEFINE_FLAG_GAME_ACTIVE_SET = 1 << 0;
         const DEFINE_FLAG_GAME_ACTIVE_READ = 1 << 0;
         const DEFINE_FLAG_GAME_ACTIVE_CLEAR = ~(1 << 0) & DEFINE_WORD_MAX_VALUE;
@@ -53,7 +53,7 @@
         const DEFINE_REPEAT_DELAY_ARROWS = 10;       // every X frame
         const DEFINE_REPEAT_RATE_DOWN = 2;           // every X frame
         const DEFINE_REPEAT_RATE_ARROWS = 2;         // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_NEW_GAME = 60;  // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MAX = 60;       // every X frame
         const DEFINE_AUTO_DOWN_DELAY_MIN = 5;        // every X frame
         const DEFINE_TIME_MS_PER_FRAME = 16;         // 16ms/frame is 62.5 Hz refresh rate
         const DEFINE_TIME_MS_LOOP_TOO_SLOW = 35;     // detect slow loop refresh rate (slow CPU on real device)
@@ -63,8 +63,8 @@
         const DEFINE_KEY_ROTATE = 4;
         const DEFINE_KEY_NEW_GAME = 5;
         const DEFINE_KEYPAD_BITS = 5;
-        const DEFINE_T_SHAPE_MAX = 7;
-        const DEFINE_T_SHAPE_AFTER_RESET = 0;
+        const DEFINE_T_SHAPES = 7;
+        const DEFINE_T_RANDOM_SHAPE_INIT = 0;
         const DEFINE_NEW_T_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_T_Y = 0;
         const DEFINE_NEW_T_R = 0;
@@ -92,33 +92,32 @@
             0b00000000,  // row #15
         ];
         let $timeMs = [0];
-        let timeMsPrevious = 0;
-        let timeMsAccumulator = 0;
+        let timeMsPrev = 0;
+        let timeMsAcc = 0;
         let timeMsDiffMin = 0;
         let timeMsDiffMax = 0;
+        let x = 0;
+        let y = 0;
+        let yy = 0;
+        let pX = 0;
+        let pY = 0;
+        let tempA = 0;
+        let tempB = 0;
         let flags = 0;
         let flagGetPixel = 0;
         let flagErase = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
-        let tShape = 0;
-        let tShapeRandomizer = 0;
+        let tS = 0;
+        let tRandomShape = 0;
         let tBaseIndex = 0;
-        let x = 0;
-        let y = 0;
-        let yy = 0;
         let key = 0;
         let keyNumber = 0;
-        let keyNumberPrevious = 0;
+        let keyNumberPrev = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
-        let tempA = 0;
-        let tempB = 0;
-        let pX = 0;
-        let pY = 0;
-
 
         // ---------------------------------------------------------------------------------------------------------
         // constants - stored in data ROM
@@ -129,26 +128,26 @@
                 - 16 bit+   You can compress 4 rotation rows in TWO BYTES
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustement needed:
-                                - prepareTAddress
+                                - prepareTBaseIndex
                                 - getPixelT
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustement needed:
-                                - prepareTAddress
+                                - prepareTBaseIndex
                                 - getPixelT
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
                             location is needed for each rotation row.
                 
                 - 7 bit     It's the lowest you can get (2^7 = 128) to directly map 
-                            all ROM values (7 * 4 * 4 + 6 * 2 = 124)
+                            all ROM values (7 * 4 * 4 = 112)
                 
                 - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
                 
                 - 5 bit     32 ROM rows and max 32 ROM columns 
                             Adjustement needed:
-                                - DEFINE_AUTO_DOWN_DELAY_NEW_GAME value needs to stay below 32
+                                - DEFINE_AUTO_DOWN_DELAY_MAX value needs to stay below 32
                                 
                 - 4 bit     16 ROM rows and max 16 ROM columns 
                             With some code modifications that's the absolute 
@@ -197,7 +196,7 @@
         // program - stored in program ROM
 
         function setPixelD() {
-            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
+            tempA = DEFINE_SIZE_X_M1 - pX;
             tempA = 1 << tempA;
             tempB = $display[pY];
             
@@ -218,7 +217,7 @@
                 return;
             }
             
-            tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
+            tempA = DEFINE_SIZE_X_M1 - pX;
             tempA = 1 << tempA;
             tempB = $display[pY];
             tempA = tempA & tempB;
@@ -230,8 +229,8 @@
             }
         }
         
-        function prepareTAddress() {
-            tBaseIndex = tShape << 2;
+        function prepareTBaseIndex() {
+            tBaseIndex = tS << 2;
         }
 
         function getPixelT() {
@@ -249,7 +248,7 @@
         }
 
         function isColliding() {
-            prepareTAddress();
+            prepareTBaseIndex();
             flags = flags & DEFINE_FLAG_IS_COLLIDING_CLEAR;
         
             for (y = 0; y < 4; y++) {
@@ -270,7 +269,7 @@
         }
 
         function drawT() {
-            prepareTAddress();
+            prepareTBaseIndex();
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
@@ -286,9 +285,9 @@
         }
 
         function clearFullRows() {
-            y = DEFINE_SIZE_Y_MINUS_ONE;
+            y = DEFINE_SIZE_Y_M1;
             
-            for (yy = DEFINE_SIZE_Y_MINUS_ONE; yy >= 0; yy--) {
+            for (yy = DEFINE_SIZE_Y_M1; yy >= 0; yy--) {
                 tempA = $display[yy];
                 
                 if (tempA === DEFINE_ROW_FULL) {
@@ -313,7 +312,7 @@
             tX = DEFINE_NEW_T_X;
             tY = DEFINE_NEW_T_Y;
             tR = DEFINE_NEW_T_R;
-            tShape = tShapeRandomizer;
+            tS = tRandomShape;
             flags = flags | DEFINE_FLAG_KEY_LOCK_SET;
         }
 
@@ -324,7 +323,7 @@
 
             newT();
       
-            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
+            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
             timerAutoDown = autoDownDelay;
             flags = flags | DEFINE_FLAG_GAME_ACTIVE_SET;
             flags = flags & DEFINE_FLAG_KEY_LOCK_CLEAR;
@@ -438,7 +437,7 @@
         function processKeypad() {
             updateKeyNumber();
 
-            if (keyNumberPrevious === keyNumber) {
+            if (keyNumberPrev === keyNumber) {
                 key = 0;
                 tempA = flags & DEFINE_FLAG_KEY_LOCK_READ;
 
@@ -460,7 +459,7 @@
                 timerKeyRepeat--;
             }
             
-            keyNumberPrevious = keyNumber;
+            keyNumberPrev = keyNumber;
         }
         
         function processAutoDown() {
@@ -483,10 +482,10 @@
         }
         
         function processRandomizer() {
-            tShapeRandomizer++;
+            tRandomShape++;
 
-            if (tShapeRandomizer >= DEFINE_T_SHAPE_MAX) {
-                tShapeRandomizer -= DEFINE_T_SHAPE_MAX;
+            if (tRandomShape >= DEFINE_T_SHAPES) {
+                tRandomShape -= DEFINE_T_SHAPES;
             }
         }
         
@@ -505,13 +504,13 @@
             tempB = flags & DEFINE_FLAG_TIME_READY_READ;
 
             if (!tempB) {
-                timeMsPrevious = tempA;
+                timeMsPrev = tempA;
                 flags = flags | DEFINE_FLAG_TIME_READY_SET;
                 return;
             }
 
             // on custom made CPU even when tempA overflows the diff will be still OK
-            tempB = (tempA - timeMsPrevious) & DEFINE_WORD_MAX_VALUE;  // '& DEFINE_WORD_MAX_VALUE' not needed on real CPU
+            tempB = (tempA - timeMsPrev) & DEFINE_WORD_MAX_VALUE;  // '& DEFINE_WORD_MAX_VALUE' not needed on real CPU
 
             // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
             if (tempB > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
@@ -526,14 +525,14 @@
                 timeMsDiffMax = tempB;
             }
             
-            timeMsPrevious = tempA;
-            timeMsAccumulator += tempB;
+            timeMsPrev = tempA;
+            timeMsAcc += tempB;
         }
         
         function $setup() {
-            tShapeRandomizer = DEFINE_T_SHAPE_AFTER_RESET;
+            tRandomShape = DEFINE_T_RANDOM_SHAPE_INIT;
             flags = 0;
-            timeMsAccumulator = 0;
+            timeMsAcc = 0;
             timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
             timeMsDiffMax = 0;
             triggerKeyNewGame();
@@ -542,13 +541,13 @@
         function $loop() {
             processTimeMs();
 
-            while (timeMsAccumulator >= DEFINE_TIME_MS_PER_FRAME) {
+            while (timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
                 processKeypad();
                 processKey();
                 processAutoDown();
                 processRandomizer();
                 
-                timeMsAccumulator -= DEFINE_TIME_MS_PER_FRAME;
+                timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
             }
             
             // Debug on real device:
