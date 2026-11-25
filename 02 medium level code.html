@@ -23,10 +23,6 @@
           
             https://github.com/robertrypula/simple-tetris
             (c) Robert Rypuła 2022 - 2026
-            
-            
-            TODO:
-                - flags in single variable
         */
        
         // ---------------------------------------------------------------------------------------------------------
@@ -39,15 +35,17 @@
         const DEFINE_SIZE_X_MINUS_ONE = DEFINE_SIZE_X - 1;
         const DEFINE_SIZE_Y_MINUS_ONE = DEFINE_SIZE_Y - 1;
         const DEFINE_FLAG_GAME_ACTIVE_SET = 1 << 0;
+        const DEFINE_FLAG_GAME_ACTIVE_READ = 1 << 0;
         const DEFINE_FLAG_GAME_ACTIVE_CLEAR = ~(1 << 0) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_ERASE_SET = 1 << 1;
-        const DEFINE_FLAG_ERASE_CLEAR = ~(1 << 1) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_KEY_LOCK_SET = 1 << 2;
-        const DEFINE_FLAG_KEY_LOCK_CLEAR = ~(1 << 2) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_IS_COLLIDING_SET = 1 << 3;
-        const DEFINE_FLAG_IS_COLLIDING_CLEAR = ~(1 << 3) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_TIME_READY_SET = 1 << 4;
-        const DEFINE_FLAG_TIME_READY_CLEAR = ~(1 << 4) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_KEY_LOCK_SET = 1 << 1;
+        const DEFINE_FLAG_KEY_LOCK_READ = 1 << 1;
+        const DEFINE_FLAG_KEY_LOCK_CLEAR = ~(1 << 1) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_IS_COLLIDING_SET = 1 << 2;
+        const DEFINE_FLAG_IS_COLLIDING_READ = 1 << 2;
+        const DEFINE_FLAG_IS_COLLIDING_CLEAR = ~(1 << 2) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_TIME_READY_SET = 1 << 3;
+        const DEFINE_FLAG_TIME_READY_READ = 1 << 3;
+        const DEFINE_FLAG_TIME_READY_CLEAR = ~(1 << 3) & DEFINE_WORD_MAX_VALUE;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY = 0;
         const DEFINE_REPEAT_OFF = 30;                // bigger than the highest repeat delay/rate value
@@ -98,13 +96,9 @@
         let timeMsAccumulator = 0;
         let timeMsDiffMin = 0;
         let timeMsDiffMax = 0;
+        let flags = 0;
         let flagGetPixel = 0;
-        let flagGetTPixel = 0;
-        let flagGameActive = 0;
         let flagErase = 0;
-        let flagKeyLock = 0;
-        let flagIsColliding = 0;
-        let flagTimeReady = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
@@ -136,13 +130,13 @@
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustement needed:
                                 - prepareTAddress
-                                - getTPixel
+                                - getPixelT
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustement needed:
                                 - prepareTAddress
-                                - getTPixel
+                                - getPixelT
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
                             location is needed for each rotation row.
@@ -202,7 +196,7 @@
         // ---------------------------------------------------------------------------------------------------------
         // program - stored in program ROM
 
-        function setPixel() {
+        function setPixelD() {
             tempA = DEFINE_SIZE_X_MINUS_ONE - pX;
             tempA = 1 << tempA;
             tempB = $display[pY];
@@ -217,7 +211,7 @@
             $display[pY] = tempA;
         }
 
-        function getPixel() {
+        function getPixelD() {
             // with uint it's just: pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y
             if (pX < 0 || pY < 0 || pX >= DEFINE_SIZE_X || pY >= DEFINE_SIZE_Y) {
                 flagGetPixel = 1;
@@ -240,7 +234,7 @@
             tBaseIndex = tShape << 2;
         }
 
-        function getTPixel() {
+        function getPixelT() {
             tempA = tBaseIndex + y;
             tempB = ROM_T[tempA][tR];
             tempA = 3 - x;
@@ -248,25 +242,27 @@
             tempA = tempA & tempB;
 
             if (tempA) {
-                flagGetTPixel = 1;
+                flagGetPixel = 1;
             } else {
-                flagGetTPixel = 0;
+                flagGetPixel = 0;
             }
         }
 
         function isColliding() {
             prepareTAddress();
-            flagIsColliding = 0;
+            flags = flags & DEFINE_FLAG_IS_COLLIDING_CLEAR;
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    getTPixel();
-                    pX = tX + x;
-                    pY = tY + y;
-                    getPixel();
+                    getPixelT();
+                    
                     if (flagGetPixel) {
-                        if (flagGetTPixel) {
-                            flagIsColliding = 1;
+                        pX = tX + x;
+                        pY = tY + y;
+                        getPixelD();
+                        
+                        if (flagGetPixel) {
+                            flags = flags | DEFINE_FLAG_IS_COLLIDING_SET;
                         }
                     }
                 }
@@ -278,12 +274,12 @@
             
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    getTPixel();
+                    getPixelT();
                     
-                    if (flagGetTPixel) {
+                    if (flagGetPixel) {
                         pX = tX + x;
                         pY = tY + y;
-                        setPixel();
+                        setPixelD();
                     }
                 }
             }
@@ -318,7 +314,7 @@
             tY = DEFINE_NEW_T_Y;
             tR = DEFINE_NEW_T_R;
             tShape = tShapeRandomizer;
-            flagKeyLock = 1;
+            flags = flags | DEFINE_FLAG_KEY_LOCK_SET;
         }
 
         function actionNewGame() {
@@ -330,8 +326,8 @@
       
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_NEW_GAME;
             timerAutoDown = autoDownDelay;
-            flagGameActive = 1;
-            flagKeyLock = 0;      
+            flags = flags | DEFINE_FLAG_GAME_ACTIVE_SET;
+            flags = flags & DEFINE_FLAG_KEY_LOCK_CLEAR;
             flagErase = 0;
             drawT();
         }
@@ -339,8 +335,9 @@
         function actionRotate() {
             tR = (tR + 1) & 0x3;
             isColliding();
+            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
             
-            if (flagIsColliding) {
+            if (tempA) {
                 tR = (tR - 1) & 0x3;
             }
         }
@@ -348,8 +345,9 @@
         function actionRight() {
             tX++;
             isColliding();
+            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
             
-            if (flagIsColliding) {
+            if (tempA) {
                 tX--;
             }
         }
@@ -357,8 +355,9 @@
         function actionLeft() {
             tX--;
             isColliding();
+            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
             
-            if (flagIsColliding) {
+            if (tempA) {
                 tX++;
             }
         }
@@ -366,19 +365,19 @@
         function actionDown() {
             tY++;
             isColliding();
+            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
             
-            if (flagIsColliding) {
+            if (tempA) {
                 tY--;
                 drawT(); 
                 
                 clearFullRows();
                 newT();
                 isColliding();
+                tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
                 
-                if (flagIsColliding) {
-                    flagGameActive = 0;
-                } else {
-                    flagGameActive = 1;
+                if (tempA) {
+                    flags = flags & DEFINE_FLAG_GAME_ACTIVE_CLEAR;
                 }
             }
         }
@@ -389,7 +388,9 @@
                 return;
             }
 
-            if (flagGameActive && key) {
+            tempA = flags & DEFINE_FLAG_GAME_ACTIVE_READ;
+
+            if (tempA && key) {
                 flagErase = 1;
                 drawT();
                 flagErase = 0;
@@ -439,8 +440,9 @@
 
             if (keyNumberPrevious === keyNumber) {
                 key = 0;
+                tempA = flags & DEFINE_FLAG_KEY_LOCK_READ;
 
-                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
+                if (keyNumber && !tempA && timerKeyRepeat === 0) {
                     key = keyNumber;
                     tempA = DEFINE_REPEAT_RATE_DOWN;
                     tempB = DEFINE_REPEAT_RATE_ARROWS;
@@ -451,7 +453,7 @@
                 tempA = DEFINE_REPEAT_DELAY_DOWN;
                 tempB = DEFINE_REPEAT_DELAY_ARROWS;
                 updateTimerKeyRepeat();
-                flagKeyLock = 0;
+                flags = flags & DEFINE_FLAG_KEY_LOCK_CLEAR;
             }
 
             if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
@@ -462,7 +464,9 @@
         }
         
         function processAutoDown() {
-            if (!flagGameActive) {
+            tempA = flags & DEFINE_FLAG_GAME_ACTIVE_READ;
+
+            if (!tempA) {
                 return;
             }
             
@@ -498,10 +502,11 @@
         
         function processTimeMs() {
             tempA = $timeMs[0];
+            tempB = flags & DEFINE_FLAG_TIME_READY_READ;
 
-            if (!flagTimeReady) {
+            if (!tempB) {
                 timeMsPrevious = tempA;
-                flagTimeReady = 1;
+                flags = flags | DEFINE_FLAG_TIME_READY_SET;
                 return;
             }
 
@@ -527,7 +532,7 @@
         
         function $setup() {
             tShapeRandomizer = DEFINE_T_SHAPE_AFTER_RESET;
-            flagTimeReady = 0;
+            flags = 0;
             timeMsAccumulator = 0;
             timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
             timeMsDiffMax = 0;
