@@ -34,18 +34,6 @@
         const DEFINE_SIZE_Y = 16;
         const DEFINE_SIZE_X_M1 = DEFINE_SIZE_X - 1;
         const DEFINE_SIZE_Y_M1 = DEFINE_SIZE_Y - 1;
-        const DEFINE_FLAG_GAME_ACTIVE_SET = 1 << 0;
-        const DEFINE_FLAG_GAME_ACTIVE_READ = 1 << 0;
-        const DEFINE_FLAG_GAME_ACTIVE_CLEAR = ~(1 << 0) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_KEY_LOCK_SET = 1 << 1;
-        const DEFINE_FLAG_KEY_LOCK_READ = 1 << 1;
-        const DEFINE_FLAG_KEY_LOCK_CLEAR = ~(1 << 1) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_IS_COLLIDING_SET = 1 << 2;
-        const DEFINE_FLAG_IS_COLLIDING_READ = 1 << 2;
-        const DEFINE_FLAG_IS_COLLIDING_CLEAR = ~(1 << 2) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_TIME_READY_SET = 1 << 3;
-        const DEFINE_FLAG_TIME_READY_READ = 1 << 3;
-        const DEFINE_FLAG_TIME_READY_CLEAR = ~(1 << 3) & DEFINE_WORD_MAX_VALUE;
         const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY = 0;
         const DEFINE_REPEAT_OFF = 30;                // bigger than the highest repeat delay/rate value
@@ -68,6 +56,18 @@
         const DEFINE_NEW_T_X = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_T_Y = 0;
         const DEFINE_NEW_T_R = 0;
+        const DEFINE_FLAG_GAME_ACTIVE_SET = 1 << 0;
+        const DEFINE_FLAG_GAME_ACTIVE_READ = 1 << 0;
+        const DEFINE_FLAG_GAME_ACTIVE_CLEAR = ~(1 << 0) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_KEY_LOCK_SET = 1 << 1;
+        const DEFINE_FLAG_KEY_LOCK_READ = 1 << 1;
+        const DEFINE_FLAG_KEY_LOCK_CLEAR = ~(1 << 1) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_IS_COLLIDING_SET = 1 << 2;
+        const DEFINE_FLAG_IS_COLLIDING_READ = 1 << 2;
+        const DEFINE_FLAG_IS_COLLIDING_CLEAR = ~(1 << 2) & DEFINE_WORD_MAX_VALUE;
+        const DEFINE_FLAG_TIME_READY_SET = 1 << 3;
+        const DEFINE_FLAG_TIME_READY_READ = 1 << 3;
+        const DEFINE_FLAG_TIME_READY_CLEAR = ~(1 << 3) & DEFINE_WORD_MAX_VALUE;
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or custom CPU registers address space
