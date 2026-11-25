@@ -31,34 +31,34 @@
         // ---------------------------------------------------------------------------------------------------------
         // defines - find and replace in the code before compiling into your own programming language or assembly
                
-        const DEFINE_WORD_SIZE = 8;
-        const DEFINE_WORD_MAX_VALUE = (1 << DEFINE_WORD_SIZE) - 1;
-        const DEFINE_SIZE_X = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
-        const DEFINE_SIZE_Y = 16;
-        const DEFINE_SIZE_X_M1 = DEFINE_SIZE_X - 1;
-        const DEFINE_SIZE_Y_M1 = DEFINE_SIZE_Y - 1;
-        const DEFINE_ROW_FULL = (1 << DEFINE_SIZE_X) - 1;
-        const DEFINE_ROW_EMPTY = 0;
-        const DEFINE_REPEAT_OFF = 30;                // bigger than the highest repeat delay/rate value
-        const DEFINE_REPEAT_DELAY_DOWN = 4;          // every X frame
-        const DEFINE_REPEAT_DELAY_ARROWS = 10;       // every X frame
-        const DEFINE_REPEAT_RATE_DOWN = 2;           // every X frame
-        const DEFINE_REPEAT_RATE_ARROWS = 2;         // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_MAX = 60;       // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_MIN = 5;        // every X frame
-        const DEFINE_TIME_MS_PER_FRAME = 16;         // 16ms/frame is 62.5 Hz refresh rate
-        const DEFINE_TIME_MS_LOOP_TOO_SLOW = 35;     // detect slow loop refresh rate (slow CPU on real device)
-        const DEFINE_KEY_DOWN = 1;
-        const DEFINE_KEY_LEFT = 2;
-        const DEFINE_KEY_RIGHT = 3;
-        const DEFINE_KEY_ROTATE = 4;
-        const DEFINE_KEY_NEW_GAME = 5;
-        const DEFINE_KEYPAD_BITS = 5;
-        const DEFINE_T_SHAPES = 7;
-        const DEFINE_T_RANDOM_SHAPE_INIT = 0;
-        const DEFINE_NEW_T_X = (DEFINE_SIZE_X - 4) >> 1;
-        const DEFINE_NEW_T_Y = 0;
-        const DEFINE_NEW_T_R = 0;
+        const DEFINE_WORD_SIZE               = 8;
+        const DEFINE_WORD_MAX_VALUE          = (1 << DEFINE_WORD_SIZE) - 1;
+        const DEFINE_SIZE_X                  = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
+        const DEFINE_SIZE_Y                  = 16;
+        const DEFINE_SIZE_X_M1               = DEFINE_SIZE_X - 1;
+        const DEFINE_SIZE_Y_M1               = DEFINE_SIZE_Y - 1;
+        const DEFINE_ROW_FULL                = (1 << DEFINE_SIZE_X) - 1;
+        const DEFINE_ROW_EMPTY               = 0;
+        const DEFINE_REPEAT_OFF              = 30;   // bigger than the highest repeat delay/rate value
+        const DEFINE_REPEAT_DELAY_DOWN       = 4;    // every X frame
+        const DEFINE_REPEAT_DELAY_ARROWS     = 10;   // every X frame
+        const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frame
+        const DEFINE_REPEAT_RATE_ARROWS      = 2;    // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frame
+        const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16ms/frame is 62.5 Hz refresh rate
+        const DEFINE_TIME_MS_LOOP_TOO_SLOW   = 35;   // detect slow loop refresh rate (slow CPU on real device)
+        const DEFINE_KEY_DOWN                = 1;
+        const DEFINE_KEY_LEFT                = 2;
+        const DEFINE_KEY_RIGHT               = 3;
+        const DEFINE_KEY_ROTATE              = 4;
+        const DEFINE_KEY_NEW_GAME            = 5;
+        const DEFINE_KEYPAD_BITS             = 5;
+        const DEFINE_T_SHAPES                = 7;
+        const DEFINE_T_RANDOM_SHAPE_INIT     = 0;
+        const DEFINE_NEW_T_X                 = (DEFINE_SIZE_X - 4) >> 1;
+        const DEFINE_NEW_T_Y                 = 0;
+        const DEFINE_NEW_T_R                 = 0;
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or custom CPU registers address space
