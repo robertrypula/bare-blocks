@@ -24,7 +24,6 @@
             https://github.com/robertrypula/simple-tetris
             (c) Robert Rypuła 2022 - 2026
             
-            
             TODO:
                 - flags in single variable
         */
@@ -104,7 +103,6 @@
         let tempA = 0;
         let tempB = 0;
         let tempC = 0;
-        let tempD = 0;
         let key = 0;
         let keyNumber = 0;
         let keyNumberPrevious = 0;
@@ -238,9 +236,7 @@
         
             for (y = 0; y < 4; y++) {
                 for (x = 0; x < 4; x++) {
-                    tempD = getTetrominoPixel(x, y);
-                    
-                    if (tempD & getPixel(tX + x, tY + y)) {
+                    if (getTetrominoPixel(x, y) && getPixel(tX + x, tY + y)) {
                         tempC = 1;
                     }
                 }
@@ -341,7 +337,10 @@
                 
                 clearFullRows();
                 newTetromino();
-                flagGameActive = !isColliding();
+                
+                if (isColliding()) {
+                    flagGameActive = 0;
+                }
             }
         }
 
