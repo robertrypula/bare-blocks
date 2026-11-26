@@ -508,8 +508,8 @@
                 for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
                     $display[y] = DEFINE_ROW_FULL;
                 }
-                simulationWrapper.stop('Game loop refresh rate too slow!!');  // in JavaScript
-                // while (true);                                              // on custom CPU
+                simulationWrapper.stop('Game loop refresh rate too slow - reload the tab to reset!');  // in JS
+                // while (true);  // on homemade CPU
             }
         }
 
@@ -559,25 +559,6 @@
                 });
             }
 
-            bitSet(value, position) {
-                return (1 << position) | value;
-            }
-
-            bitClear(value, position) {
-                return ~(1 << position) & value;
-            }
-
-            inputHandler(event, code, isUp) {
-                const keyDefinition = this.inputKeys.find(key => key.code === code);
-
-                if (keyDefinition) {
-                    event.preventDefault();
-                    this.hooks.keypad[0] = isUp
-                        ? this.bitClear(this.hooks.keypad[0], keyDefinition.bit)
-                        : this.bitSet(this.hooks.keypad[0], keyDefinition.bit);
-                }
-            }
-
             createHTMLElementsOutput() {
                 const outputElement = document.getElementById('output');
                 let divElement;
@@ -613,6 +594,27 @@
                     inputElement.append(inputKeyElement);
                 });
             }
+            
+            bitSet(value, position) {
+                return (1 << position) | value;
+            }
+
+            bitClear(value, position) {
+                return ~(1 << position) & value;
+            }
+
+            inputHandler(event, code, isUp) {
+                const keyDefinition = this.inputKeys.find(key => key.code === code);
+
+                if (keyDefinition) {
+                    if (event.cancelable) {
+                        event.preventDefault();
+                    }
+                    this.hooks.keypad[0] = isUp
+                        ? this.bitClear(this.hooks.keypad[0], keyDefinition.bit)
+                        : this.bitSet(this.hooks.keypad[0], keyDefinition.bit);
+                }
+            }
 
             registerEvents() {
                 document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
@@ -620,11 +622,15 @@
 
                 document.querySelectorAll('#input div').forEach((element) => {
                     const code = element.getAttribute('code');
+                    const onUp = (event) => this.inputHandler(event, code, true);
 
-                    element.addEventListener('mousedown', (event) => this.inputHandler(event, code, false));
-                    element.addEventListener('mouseup', (event) => this.inputHandler(event, code, true));
-                    element.addEventListener('touchstart', (event) => this.inputHandler(event, code, false));
-                    element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
+                    element.addEventListener('pointerdown', (event) => {
+                        element.setPointerCapture(event.pointerId);
+                        this.inputHandler(event, code, false);
+                    });
+                    element.addEventListener('pointerup', onUp);
+                    element.addEventListener('pointercancel', onUp);
+                    element.addEventListener('contextmenu', (event) => event.preventDefault());
                 });
             }
 
@@ -784,7 +790,7 @@
             user-select: none;
             -webkit-user-select: none;
             -webkit-touch-callout: none;
-            touch-action: manipulation;
+            touch-action: none; 
         }
 
         #input > div.pressed {
