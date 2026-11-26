@@ -90,8 +90,8 @@
         let timeMsDiffMax = 0;
         let x = 0;
         let y = 0;
-        let tempA = 0;
-        let tempB = 0;
+        let a = 0;
+        let b = 0;
         let flagGameActive = 0;
         let flagIsColliding = 0;
         let flagTimeReady = 0;
@@ -189,36 +189,36 @@
         // program - stored in program ROM
 
         function setPixelD() {
-            tempA = DEFINE_SIZE_X_M1 - x;
-            tempA = 1 << tempA;
+            a = DEFINE_SIZE_X_M1 - x;
+            a = 1 << a;
             
             if (flagErase) {
-                tempA = ~tempA;
-                tempA = tempA & $display[y];
+                a = ~a;
+                a = a & $display[y];
             } else {
-                tempA = tempA | $display[y];
+                a = a | $display[y];
             }
 
-            $display[y] = tempA;
+            $display[y] = a;
         }
 
         function getPixelD() {
             // with uint it's just: x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y
             if (x < 0 || y < 0 || x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y) {
-                tempA = 1;
+                a = 1;
                 return;
             }
 
-            tempA = DEFINE_SIZE_X_M1 - x;
-            tempA = 1 << tempA;
-            tempA = tempA & $display[y];
+            a = DEFINE_SIZE_X_M1 - x;
+            a = 1 << a;
+            a = a & $display[y];
         }
 
         function getTxy() {
-            tempA = tS + tempB;
-            tempA = ROM_T[tempA][tR];
-            x = tempA >> 2;
-            y = tempA & 0x3;
+            a = tS + b;
+            a = ROM_T[a][tR];
+            x = a >> 2;
+            y = a & 0x3;
             x = tX + x;
             y = tY + y;
         }
@@ -226,11 +226,11 @@
         function isColliding() {
             flagIsColliding = 0;
 
-            for (tempB = 0; tempB < 4; tempB++) {
+            for (b = 0; b < 4; b++) {
                 getTxy();
                 getPixelD();
 
-                if (tempA) {
+                if (a) {
                     flagIsColliding = 1;
                     return;
                 }
@@ -238,7 +238,7 @@
         }
 
         function drawT() {
-            for (tempB = 0; tempB < 4; tempB++) {
+            for (b = 0; b < 4; b++) {
                 getTxy();
                 setPixelD();
             }
@@ -247,16 +247,16 @@
         function clearFullRows() {
             y = DEFINE_SIZE_Y_M1;
             
-            for (tempB = DEFINE_SIZE_Y_M1; tempB >= 0; tempB--) {
-                tempA = $display[tempB];
+            for (b = DEFINE_SIZE_Y_M1; b >= 0; b--) {
+                a = $display[b];
                 
-                if (tempA === DEFINE_ROW_FULL) {
+                if (a === DEFINE_ROW_FULL) {
                     if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
                         autoDownDelay--;
                     }
                 } else {
-                    if (tempB !== y) {
-                        $display[y] = tempA;
+                    if (b !== y) {
+                        $display[y] = a;
                     }
                     y--;
                 }
@@ -365,16 +365,16 @@
         }
 
         function updateKeyNumber() {
-            tempA = $keypad[0];
+            a = $keypad[0];
             keyNumber = 0;
 
-            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
-                if (tempA & 1) {
-                    keyNumber = tempB;
-                    break;                 // least significant bit wins - for example DOWN key before arrows
+            for (b = 1; b <= DEFINE_KEYPAD_BITS; b++) {
+                if (a & 1) {
+                    keyNumber = b;
+                    break;            // least significant bit wins - for example DOWN key before arrows
                 }
 
-                tempA = tempA >> 1;
+                a = a >> 1;
             }
         }
         
@@ -389,7 +389,7 @@
         }
 
         function processKeypad() {
-            x = keyNumber;       // x is temporary variable that holds previous keyNumber just for the condition
+            x = keyNumber;       // x stores previous keyNumber just for the condition
             updateKeyNumber();
 
             if (x === keyNumber) {
@@ -516,6 +516,10 @@
         // ---------------------------------------------------------------------------------------------------------
 
         class SimulationWrapper {
+            containerId;
+            containerElement;
+            outputElement;
+            inputElement;
             inputKeys;
             outputSizeX;
             outputSizeY;
@@ -526,7 +530,8 @@
             debugTimeStepMs;
             flagStop;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, wordMaxValue, hooks, debugTimeStepMs) {
+            constructor(containerId, inputKeys, outputSizeX, outputSizeY, wordMaxValue, hooks, debugTimeStepMs) {
+                this.containerId = containerId;
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
@@ -539,7 +544,7 @@
             }
 
             renderOutput() {
-                const outputPixelElements = document.querySelectorAll('#output div');
+                const outputPixelElements = this.outputElement.querySelectorAll('div');
 
                 for (let y = 0; y < this.outputSizeY; y++) {
                     for (let x = 0; x < this.outputSizeX; x++) {
@@ -553,28 +558,31 @@
             renderInput() {
                 this.inputKeys.forEach((keyDefinition) => {
                     const isHigh = (this.hooks.keypad[0] >>> keyDefinition.bit) & 1;
-                    const classList = document.querySelector(`#input div[code="${keyDefinition.code}"]`).classList;
+                    const classList = this.inputElement.querySelector(`div[code="${keyDefinition.code}"]`).classList;
 
                     isHigh ? classList.add('pressed') : classList.remove('pressed');
                 });
             }
 
             createHTMLElementsOutput() {
-                const outputElement = document.getElementById('output');
+                this.outputElement = document.createElement('div');
+                this.outputElement.classList.add('output');
+                this.containerElement.append(this.outputElement);
+
                 let divElement;
 
                 for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
                     divElement = document.createElement('div');
                     divElement.style.width = `${100 / this.outputSizeX}%`;
                     divElement.style.paddingBottom = `${100 / this.outputSizeX}%`;
-                    outputElement.append(divElement);
+                    this.outputElement.append(divElement);
                 }
 
                 divElement = document.createElement('div');
                 divElement.classList.add('clearfix');
-                outputElement.append(divElement);
+                this.outputElement.append(divElement);
 
-                if (this.hooks.display.length != this.outputSizeY) {                
+                if (this.hooks.display.length != this.outputSizeY) {
                     this.hooks.display.length = 0;
                     for (let y = 0; y < this.outputSizeY; y++) {
                         this.hooks.display.push(0);
@@ -583,7 +591,9 @@
             }
 
             createHTMLElementsInput() {
-                const inputElement = document.getElementById('input');
+                this.inputElement = document.createElement('div');
+                this.inputElement.classList.add('input');
+                this.containerElement.append(this.inputElement);
 
                 this.inputKeys.forEach((keyDefinition) => {
                     const inputKeyElement = document.createElement('div');
@@ -591,10 +601,10 @@
                     inputKeyElement.setAttribute('code', keyDefinition.code);
                     inputKeyElement.innerHTML = keyDefinition.label;
 
-                    inputElement.append(inputKeyElement);
+                    this.inputElement.append(inputKeyElement);
                 });
             }
-            
+
             bitSet(value, position) {
                 return (1 << position) | value;
             }
@@ -620,7 +630,7 @@
                 document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
                 document.addEventListener('keyup', (event) => this.inputHandler(event, event.code, true));
 
-                document.querySelectorAll('#input div').forEach((element) => {
+                this.inputElement.querySelectorAll('div').forEach((element) => {
                     const code = element.getAttribute('code');
                     const onUp = (event) => this.inputHandler(event, code, true);
 
@@ -669,6 +679,7 @@
             }
 
             run() {
+                this.containerElement = document.getElementById(this.containerId);
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
@@ -684,14 +695,15 @@
         }
 
         const simulationWrapper = new SimulationWrapper(
-            [ 
+            'simulation-wrapper-1',
+            [
                 { code: 'ArrowLeft',  label: '<',    bit: 1 }, // DEFINE_KEY_LEFT = 2
                 { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
                 { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
                 { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
                 { code: 'ArrowRight', label: '>',    bit: 2 }  // DEFINE_KEY_RIGHT = 3
             ],
-            DEFINE_SIZE_X, 
+            DEFINE_SIZE_X,
             DEFINE_SIZE_Y,
             DEFINE_WORD_MAX_VALUE,
             {
@@ -722,25 +734,25 @@
             box-sizing: border-box;
         }
 
-        #output {
+        .output {
             outline: 3px solid #061006;
             width: 304px;
             margin: 0 auto;
             position: relative;
         }
 
-        #output > div:not(.clearfix) {
+        .output > div:not(.clearfix) {
             position: relative;
             float: left;
         }
 
-        #output > div:not(.clearfix):before,
-        #output > div:not(.clearfix):after {
+        .output > div:not(.clearfix):before,
+        .output > div:not(.clearfix):after {
             position: absolute;
             content: ' ';
         }
 
-        #output > div:not(.clearfix):before {
+        .output > div:not(.clearfix):before {
             border: 5px solid #061006;
             bottom: 1px;
             left: 1px;
@@ -748,7 +760,7 @@
             top: 1px;
         }
 
-        #output > div:not(.clearfix):after {
+        .output > div:not(.clearfix):after {
             background-color: #061006;
             bottom: 10px;
             left: 10px;
@@ -762,14 +774,14 @@
             clear: both;
         }
 
-        #input {
+        .input {
             padding-top: 16px;
             padding-bottom: 16px;
             font-size: 0;
             text-align: center;
         }
 
-        #input > div {
+        .input > div {
             box-sizing: border-box;
             width: 40px;
             height: 40px;
@@ -786,14 +798,14 @@
 
             text-align: center;
             cursor: pointer;
-            
+
             user-select: none;
             -webkit-user-select: none;
             -webkit-touch-callout: none;
-            touch-action: none; 
+            touch-action: none;
         }
 
-        #input > div.pressed {
+        .input > div.pressed {
             background-color: #061006;
             color: #758c7a;
         }
@@ -809,8 +821,7 @@
 </head>
 
 <body onload="simulationWrapper.run()">
-<div id="output"></div>
-<div id="input"></div>
+<div id="simulation-wrapper-1"></div>
 
 <footer>
     <div>
