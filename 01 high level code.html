@@ -101,7 +101,6 @@
         let tR = 0;
         let tS = 0;
         let tRandomShape = 0;
-        let tBaseIndex = 0;
         let key = 0;
         let keyNumber = 0;
         let timerKeyRepeat = 0;
@@ -117,13 +116,11 @@
                 - 16 bit+   You can compress 4 rotation rows in TWO BYTES
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustement needed:
-                                - prepareTBaseIndex
                                 - getTxy
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustement needed:
-                                - prepareTBaseIndex
                                 - getTxy
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
@@ -339,12 +336,16 @@
         }
 
         function processKey() {
+            if (!key) {
+                return;
+            }
+        
             if (key === DEFINE_KEY_NEW_GAME) {
                 actionNewGame();
                 return;
             }
 
-            if (flagGameActive && key) {
+            if (flagGameActive) {
                 flagErase = 1;
                 drawT();
                 flagErase = 0;
@@ -420,8 +421,8 @@
             if (key === DEFINE_KEY_DOWN) {
                 timerAutoDown = autoDownDelay;
             } else if (timerAutoDown === 0) {
-                timerAutoDown = autoDownDelay;
                 triggerKeyDown();
+                timerAutoDown = autoDownDelay;
             }
 
             if (timerAutoDown) {
@@ -518,16 +519,18 @@
             inputKeys;
             outputSizeX;
             outputSizeY;
+            wordMaxValue;
             hooks;
             loopCount;
             frameCount;
             debugTimeStepMs;
             flagStop;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, hooks, debugTimeStepMs) {
+            constructor(inputKeys, outputSizeX, outputSizeY, wordMaxValue, hooks, debugTimeStepMs) {
                 this.inputKeys = inputKeys;
                 this.outputSizeX = outputSizeX;
                 this.outputSizeY = outputSizeY;
+                this.wordMaxValue = wordMaxValue;
                 this.hooks = hooks;
                 this.loopCount = 0;
                 this.frameCount = 0;
@@ -626,7 +629,7 @@
             }
 
             callSetup(time) {
-                this.hooks.timeMs[0] = Math.round(time);
+                this.hooks.timeMs[0] = Math.round(time) & this.wordMaxValue;
                 this.hooks.setup();
             }
 
@@ -634,7 +637,7 @@
                 if (this.flagStop) {
                     return;
                 }
-                this.hooks.timeMs[0] = Math.round(time);
+                this.hooks.timeMs[0] = Math.round(time) & this.wordMaxValue;
                 this.hooks.loop();
                 this.loopCount++;
             }
@@ -684,6 +687,7 @@
             ],
             DEFINE_SIZE_X, 
             DEFINE_SIZE_Y,
+            DEFINE_WORD_MAX_VALUE,
             {
                 timeMs: $timeMs,
                 keypad: $keypad,
