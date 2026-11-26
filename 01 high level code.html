@@ -13,7 +13,7 @@
             - This Tetris game was made for educational purposes
             - The game code (except simulation wrapper) has no JS syntactic sugar
             - No multiplication or division
-            - Mostly global variables, very little stack variables
+            - No stack variables! Only global variables makes it easy to port to your homemade CPU
             - You can easily port this code to any other language (including your own assembly)
 
             If you find the code useful please Star the project
@@ -39,7 +39,7 @@
         const DEFINE_SIZE_Y_M1               = DEFINE_SIZE_Y - 1;
         const DEFINE_ROW_FULL                = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY               = 0;
-        const DEFINE_REPEAT_OFF              = 30;   // bigger than the highest repeat delay/rate value
+        const DEFINE_REPEAT_OFF              = DEFINE_WORD_MAX_VALUE;
         const DEFINE_REPEAT_DELAY_DOWN       = 4;    // every X frame
         const DEFINE_REPEAT_DELAY_ARROWS     = 10;   // every X frame
         const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frame
@@ -54,8 +54,9 @@
         const DEFINE_KEY_ROTATE              = 4;
         const DEFINE_KEY_NEW_GAME            = 5;
         const DEFINE_KEYPAD_BITS             = 5;
-        const DEFINE_T_SHAPES                = 7;
-        const DEFINE_T_RANDOM_SHAPE_INIT     = 0;
+        const DEFINE_T_SHAPES_SCALE_FACTOR   = 4;
+        const DEFINE_T_SHAPES_SCALED         = 7 * DEFINE_T_SHAPES_SCALE_FACTOR;
+        const DEFINE_T_RANDOM_SHAPE_INIT     = 0 * DEFINE_T_SHAPES_SCALE_FACTOR;
         const DEFINE_NEW_T_X                 = (DEFINE_SIZE_X - 4) >> 1;
         const DEFINE_NEW_T_Y                 = 0;
         const DEFINE_NEW_T_R                 = 0;
@@ -83,20 +84,17 @@
             0b00000000,  // row #15
         ];
         let $timeMs = [0];
-        let timeMsPrev = 0;
+        let timeMsSnapshot = 0;
         let timeMsAcc = 0;
         let timeMsDiffMin = 0;
         let timeMsDiffMax = 0;
         let x = 0;
         let y = 0;
-        let yy = 0;
         let tempA = 0;
         let tempB = 0;
         let flagGameActive = 0;
-        let flagKeyLock = 0;
         let flagIsColliding = 0;
         let flagTimeReady = 0;
-        let flagGetPixel = 0;
         let flagErase = 0;
         let tX = 0;
         let tY = 0;
@@ -106,7 +104,6 @@
         let tBaseIndex = 0;
         let key = 0;
         let keyNumber = 0;
-        let keyNumberPrev = 0;
         let timerKeyRepeat = 0;
         let timerAutoDown = 0;
         let autoDownDelay = 0;
@@ -121,13 +118,13 @@
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustement needed:
                                 - prepareTBaseIndex
-                                - getPixelT
+                                - getTxy
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustement needed:
                                 - prepareTBaseIndex
-                                - getPixelT
+                                - getTxy
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
                             location is needed for each rotation row.
@@ -211,27 +208,17 @@
         function getPixelD() {
             // with uint it's just: x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y
             if (x < 0 || y < 0 || x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y) {
-                flagGetPixel = 1;
+                tempA = 1;
                 return;
             }
 
             tempA = DEFINE_SIZE_X_M1 - x;
             tempA = 1 << tempA;
             tempA = tempA & $display[y];
-         
-            if (tempA) {
-                flagGetPixel = 1;
-            } else {
-                flagGetPixel = 0;
-            }
-        }
-        
-        function prepareTBaseIndex() {
-            tBaseIndex = tS << 2;
         }
 
         function getTxy() {
-            tempA = tBaseIndex + tempB;
+            tempA = tS + tempB;
             tempA = ROM_T[tempA][tR];
             x = tempA >> 2;
             y = tempA & 0x3;
@@ -240,14 +227,13 @@
         }
 
         function isColliding() {
-            prepareTBaseIndex();
             flagIsColliding = 0;
 
             for (tempB = 0; tempB < 4; tempB++) {
                 getTxy();
                 getPixelD();
 
-                if (flagGetPixel) {
+                if (tempA) {
                     flagIsColliding = 1;
                     return;
                 }
@@ -255,8 +241,6 @@
         }
 
         function drawT() {
-            prepareTBaseIndex();
-
             for (tempB = 0; tempB < 4; tempB++) {
                 getTxy();
                 setPixelD();
@@ -266,15 +250,15 @@
         function clearFullRows() {
             y = DEFINE_SIZE_Y_M1;
             
-            for (yy = DEFINE_SIZE_Y_M1; yy >= 0; yy--) {
-                tempA = $display[yy];
+            for (tempB = DEFINE_SIZE_Y_M1; tempB >= 0; tempB--) {
+                tempA = $display[tempB];
                 
                 if (tempA === DEFINE_ROW_FULL) {
                     if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
                         autoDownDelay--;
                     }
                 } else {
-                    if (yy !== y) {
+                    if (tempB !== y) {
                         $display[y] = tempA;
                     }
                     y--;
@@ -292,7 +276,7 @@
             tY = DEFINE_NEW_T_Y;
             tR = DEFINE_NEW_T_R;
             tS = tRandomShape;
-            flagKeyLock = 1;
+            timerKeyRepeat = DEFINE_REPEAT_OFF;
         }
 
         function actionNewGame() {
@@ -305,7 +289,6 @@
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
             timerAutoDown = autoDownDelay;
             flagGameActive = 1;
-            flagKeyLock = 0;      
             flagErase = 0;
             drawT();
         }
@@ -394,37 +377,39 @@
             }
         }
         
-        function updateTimerKeyRepeat(repeatDown, repeatArrows) {
+        function updateTimerKeyRepeat() {
             timerKeyRepeat = DEFINE_REPEAT_OFF;
         
             if (key === DEFINE_KEY_DOWN) {
-                timerKeyRepeat = repeatDown;
+                timerKeyRepeat = y;
             } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
-                timerKeyRepeat = repeatArrows;
+                timerKeyRepeat = x;
             }
         }
 
         function processKeypad() {
+            x = keyNumber;       // x is temporary variable that holds previous keyNumber just for the condition
             updateKeyNumber();
 
-            if (keyNumberPrev === keyNumber) {
+            if (x === keyNumber) {
                 key = 0;
 
-                if (keyNumber && !flagKeyLock && timerKeyRepeat === 0) {
+                if (keyNumber && timerKeyRepeat === 0) {
                     key = keyNumber;
-                    updateTimerKeyRepeat(DEFINE_REPEAT_RATE_DOWN, DEFINE_REPEAT_RATE_ARROWS);
+                    y = DEFINE_REPEAT_RATE_DOWN;
+                    x = DEFINE_REPEAT_RATE_ARROWS;
+                    updateTimerKeyRepeat();
                 }
             } else {
                 key = keyNumber;
-                updateTimerKeyRepeat(DEFINE_REPEAT_DELAY_DOWN, DEFINE_REPEAT_DELAY_ARROWS);
-                flagKeyLock = 0;
+                y = DEFINE_REPEAT_DELAY_DOWN;
+                x = DEFINE_REPEAT_DELAY_ARROWS;
+                updateTimerKeyRepeat();
             }
 
             if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
                 timerKeyRepeat--;
             }
-            
-            keyNumberPrev = keyNumber;
         }
         
         function processAutoDown() {
@@ -445,10 +430,10 @@
         }
         
         function processRandomizer() {
-            tRandomShape++;
+            tRandomShape += DEFINE_T_SHAPES_SCALE_FACTOR;
 
-            if (tRandomShape >= DEFINE_T_SHAPES) {
-                tRandomShape -= DEFINE_T_SHAPES;
+            if (tRandomShape >= DEFINE_T_SHAPES_SCALED) {
+                tRandomShape -= DEFINE_T_SHAPES_SCALED;
             }
         }
         
@@ -462,38 +447,39 @@
             processKey();
         }
         
+
         function processTimeMs() {
-            tempA = $timeMs[0];
+            x = timeMsSnapshot;
+            timeMsSnapshot = $timeMs[0];
 
             if (!flagTimeReady) {
-                timeMsPrev = tempA;
                 flagTimeReady = 1;
                 return;
             }
 
-            // on custom made CPU even when tempA overflows the diff will be still OK
-            tempB = (tempA - timeMsPrev) & DEFINE_WORD_MAX_VALUE;  // '& DEFINE_WORD_MAX_VALUE' not needed on real CPU
-
+            // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
+            y = (timeMsSnapshot - x) & DEFINE_WORD_MAX_VALUE;
+            
             // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
-            if (tempB > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                // tempB = DEFINE_TIME_MS_PER_FRAME;
+            if (y > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                // y = DEFINE_TIME_MS_PER_FRAME;
             }
 
-            if (tempB < timeMsDiffMin) {
-                timeMsDiffMin = tempB;
+            if (y < timeMsDiffMin) {
+                timeMsDiffMin = y;
             }
-            
-            if (tempB > timeMsDiffMax) {
-                timeMsDiffMax = tempB;
+
+            if (y > timeMsDiffMax) {
+                timeMsDiffMax = y;
             }
-            
-            timeMsPrev = tempA;
-            timeMsAcc += tempB;
+
+            timeMsAcc += y;
         }
         
         function $setup() {
             tRandomShape = DEFINE_T_RANDOM_SHAPE_INIT;
             flagTimeReady = 0;
+            keyNumber = 0;
             timeMsAcc = 0;
             timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
             timeMsDiffMax = 0;
@@ -638,18 +624,26 @@
                     element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
                 });
             }
-            
+
+            callSetup(time) {
+                this.hooks.timeMs[0] = Math.round(time);
+                this.hooks.setup();
+            }
+
             callLoop(time) {
                 if (this.flagStop) {
                     return;
                 }
                 this.hooks.timeMs[0] = Math.round(time);
                 this.hooks.loop();
-                this.loopCount++
+                this.loopCount++;
             }
-            
+
             animationFrame(time) {
                 if (!this.debugTimeStepMs) {
+                    if (this.frameCount === 0) {
+                        this.callSetup(time);
+                    }
                     this.callLoop(time);
                 }
 
@@ -659,7 +653,7 @@
 
                 requestAnimationFrame(this.animationFrame.bind(this));
             }
-            
+
             stop(message) {
                 this.flagStop = true;
                 alert(message);
@@ -670,14 +664,13 @@
                 this.createHTMLElementsInput();
                 this.registerEvents();
 
-                this.hooks.setup();
-
-                requestAnimationFrame(this.animationFrame.bind(this));
-
                 if (this.debugTimeStepMs) {
-                    this.callLoop(this.loopCount * this.debugTimeStepMs);
+                    this.callSetup(0);
+                    this.callLoop(0);
                     setInterval(() => this.callLoop(this.loopCount * this.debugTimeStepMs), 1000);
                 }
+
+                requestAnimationFrame(this.animationFrame.bind(this));
             }
         }
 
