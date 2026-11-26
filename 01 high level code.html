@@ -212,6 +212,36 @@
             a = a & $display[y];
         }
         
+        function displayFill() {
+            for (y = 0; y < DEFINE_SIZE_Y; y++) {
+                $display[y] = a;
+            }
+        }
+        
+        function displayFullRowsClear() {
+            y = DEFINE_SIZE_Y_M1;
+            
+            for (b = DEFINE_SIZE_Y_M1; b >= 0; b--) {
+                a = $display[b];
+                
+                if (a === DEFINE_ROW_FULL) {
+                    if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
+                        autoDownDelay--;
+                    }
+                } else {
+                    if (b !== y) {
+                        $display[y] = a;
+                    }
+                    y--;
+                }
+            }
+            
+            while (y >= 0) {
+                $display[y] = DEFINE_ROW_EMPTY;
+                y--;
+            }
+        }
+        
         function tGetXY() {
             a = tS + b;
             a = ROM_T[a][tR];
@@ -255,12 +285,10 @@
         }
 
         function actionNewGame() {
-            for (y = 0; y < DEFINE_SIZE_Y; y++) {
-                $display[y] = DEFINE_ROW_EMPTY;
-            }
-
+            a = DEFINE_ROW_EMPTY;
+            displayFill();
+            
             tNew();
-      
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
             timerAutoDown = autoDownDelay;
             flagGameActive = 1;
@@ -303,37 +331,13 @@
                 tY--;
                 tDraw(); 
                 
-                clearFullRows();
+                displayFullRowsClear();
                 tNew();
                 tIsColliding();
                 
                 if (a) {
                     flagGameActive = 0;
                 }
-            }
-        }
-        
-        function clearFullRows() {
-            y = DEFINE_SIZE_Y_M1;
-            
-            for (b = DEFINE_SIZE_Y_M1; b >= 0; b--) {
-                a = $display[b];
-                
-                if (a === DEFINE_ROW_FULL) {
-                    if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
-                        autoDownDelay--;
-                    }
-                } else {
-                    if (b !== y) {
-                        $display[y] = a;
-                    }
-                    y--;
-                }
-            }
-            
-            while (y >= 0) {
-                $display[y] = DEFINE_ROW_EMPTY;
-                y--;
             }
         }
 
@@ -362,6 +366,16 @@
                 
                 tDraw();
             }
+        }
+        
+        function triggerKeyNewGame() {
+            key = DEFINE_KEY_NEW_GAME;
+            processKey();
+        }
+
+        function triggerKeyDown() {
+            key = DEFINE_KEY_DOWN;
+            processKey();
         }
 
         function updateKeyRaw() {
@@ -438,16 +452,6 @@
             }
         }
         
-        function triggerKeyNewGame() {
-            key = DEFINE_KEY_NEW_GAME;
-            processKey();
-        }
-
-        function triggerKeyDown() {
-            key = DEFINE_KEY_DOWN;
-            processKey();
-        }
-        
         function processTimeMsBegin() {
             x = timeMsSnapshot;
             timeMsSnapshot = $timeMs[0];
@@ -485,13 +489,11 @@
 
         function processTimeMsEnd() {
             if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
-                    $display[y] = DEFINE_ROW_FULL;
-                }
+                a = DEFINE_ROW_FULL;
+                displayFill();
                 $display[14] = timeMsDiffMin;
                 $display[15] = timeMsDiffMax;
-                document.getElementById('DEBUG-MIN-MAX').innerHTML = `min = ${timeMsDiffMin} ms, max = ${timeMsDiffMax} ms`;
-                // while (true);  // <------ on homemade CPU
+                console.log('FREZE: ', timeMsDiffMin, timeMsDiffMax);
 
                 // only on JavaScript
                 flagGameActive = 0;
@@ -500,9 +502,11 @@
             }
 
             if (flagGameActive) {
-                $display[14] = timeMsDiffMin;
-                $display[15] = timeMsDiffMax;
-                document.getElementById('DEBUG-MIN-MAX').innerHTML = `min = ${timeMsDiffMin} ms, max = ${timeMsDiffMax} ms`;
+                if (timeMsDiffMin <= timeMsDiffMax) {
+                    $display[14] = timeMsDiffMin;
+                    $display[15] = timeMsDiffMax;
+                    console.log('NORMAL: ', timeMsDiffMin, timeMsDiffMax);
+                }
             }
         }
 
@@ -511,12 +515,15 @@
             flagTimeReady = 0;
             keyRaw = 0;
             triggerKeyNewGame();
+            console.log('SETUP:', $timeMs[0]);
         }
 
         function $loop() {
+            console.log('LOOP:', $timeMs[0]);
             processTimeMsBegin();
 
             while (timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
+                console.log(':: frame ::');
                 processKeypad();
                 processKey();
                 processAutoDown();
@@ -526,6 +533,7 @@
             }
 
             processTimeMsEnd();
+            console.log('-------');
         }
 
         // ---------------------------------------------------------------------------------------------------------
