@@ -2,26 +2,34 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
-    <title>Simple Tetris for microcontrollers</title>
+    <title>Bare Blocks Game for microcontrollers</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
     <script>
         /*
-            Simple Tetris
+            Bare Blocks Game
 
-            - It can run on CPUs with very small word size like 6-bit or even 4-bit with some adjustments
-            - This Tetris game was made for educational purposes
-            - The game code (except simulation wrapper) has no JS syntactic sugar
-            - No multiplication or division
-            - No stack variables! Only global variables makes it easy to port to your homemade CPU
-            - You can easily port this code to any other language (including your own assembly)
+                - It can run on CPUs with very small word size like 6-bit or even 5-bit with some adjustments
+                - This Blocks Game was made for educational purposes
+                - The game code (except simulation wrapper) has no JS syntactic sugar
+                - No multiplication or division
+                - No stack variables! Using only global variables makes it easy to port to your homemade CPU
+                - You can easily port this code to any other language (including your own assembly)
 
             If you find the code useful please Star the project
             on GitHub - this really gives me a kick for making more
             stuff like that. Thanks in advance! :)
+            
+            Tags
+            
+                - Classic falling-blocks puzzle game
+                - Brick game
+                - 8x16 LED matrix
+                - Falling blocks
+                - Bare Blocks
           
           
-            https://github.com/robertrypula/simple-tetris
+            https://github.com/robertrypula/bare-blocks
             (c) Robert Rypuła 2022 - 2026
             
         */
@@ -38,6 +46,7 @@
         const DEFINE_SIZE_Y                  = 16;
         const DEFINE_SIZE_X_M1               = DEFINE_SIZE_X - 1;
         const DEFINE_SIZE_Y_M1               = DEFINE_SIZE_Y - 1;
+        const DEFINE_SIZE_Y_M2               = DEFINE_SIZE_Y - 2;
         const DEFINE_ROW_FULL                = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY               = 0;
 
@@ -59,17 +68,18 @@
         const DEFINE_REPEAT_OFF              = DEFINE_WORD_MAX_VALUE;
         const DEFINE_REPEAT_DELAY_DOWN       = 4;    // wait X frames
         const DEFINE_REPEAT_DELAY_ARROWS     = 10;   // wait X frames
-        const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frame
-        const DEFINE_REPEAT_RATE_ARROWS      = 2;    // every X frame
+        const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frames
+        const DEFINE_REPEAT_RATE_ARROWS      = 2;    // every X frames
 
         // timing & gravity
-        const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frame
+        const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frames
+        const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frames
         const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16ms/frame is 62.5 Hz refresh rate
         const DEFINE_TIME_MS_LOOP_TOO_SLOW   = 35;   // detect slow loop refresh rate (slow CPU on real device)
 
         // ---------------------------------------------------------------------------------------------------------
         // variables - stored in RAM or custom CPU registers address space
+        // '$' prefix = hardware I/O registers (keypad, display, timer)
 
         let $keypad = [0];
         let $display = [
@@ -96,10 +106,10 @@
         let timeMsAcc = 0;
         let timeMsDiffMin = 0;
         let timeMsDiffMax = 0;
-        let x = 0;
-        let y = 0;
-        let a = 0;
-        let b = 0;
+        let a = 0;  // accumulator / return value (e.g., tIsColliding, pixelRead)
+        let b = 0;  // loop counter
+        let x = 0;  // pixel X or temp
+        let y = 0;  // pixel Y or temp
         let flagGameActive = 0;
         let flagTimeReady = 0;
         let flagMeasurePass = 0;
@@ -141,6 +151,7 @@
                 - 5 bit     32 ROM rows and max 32 ROM columns 
                             Adjustment needed:
                                 - DEFINE_AUTO_DOWN_DELAY_MAX value needs to stay below 32
+                                - DEFINE_TIME_MS_LOOP_TOO_SLOW value needs to stay below 32
                                 
                 - 4 bit     16 ROM rows and max 16 ROM columns 
                             With some code modifications that's the absolute 
@@ -188,12 +199,13 @@
             [0b0000, 0b1000, 0b0001, 0b0100], //  0 ##.. (0,0)  |  0 ..#. (2,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
             [0b0100, 0b0101, 0b0101, 0b0001], //  1 .##. (1,0)  |  1 .##. (1,1)  |  1 ##.. (1,1)  |  1 ##.. (0,1)
             [0b0101, 0b1001, 0b0110, 0b0101], //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .##. (1,2)  |  2 #... (1,1)
-            [0b1001, 0b0110, 0b1010, 0b0010]  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
+            [0b1001, 0b0110, 0b1010, 0b0010], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
         ];
 
         
         // ---------------------------------------------------------------------------------------------------------
         // program - stored in program ROM
+        // '$' prefix = entry points ($setup, $loop)
 
         function pixelSet() {
             a = DEFINE_SIZE_X_M1 - x;
@@ -291,7 +303,7 @@
             tY = DEFINE_T_NEW_Y;
             tR = DEFINE_T_NEW_R;
             tS = tRandomShape;
-            timerKeyRepeat = DEFINE_REPEAT_OFF;  // prevents from immediately fast-dropping while holding DOWN
+            timerKeyRepeat = DEFINE_REPEAT_OFF;  // stops key repeat on spawn (e.g. prevents fast-dropping while holding DOWN)
         }
 
         function actionNewGame() {
@@ -501,11 +513,9 @@
             if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
                 a = DEFINE_ROW_FULL;
                 displayFill();
-                $display[14] = timeMsDiffMin;
-                $display[15] = timeMsDiffMax;
-                console.log('FREZE: ', timeMsDiffMin, timeMsDiffMax);
+                $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
+                $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
 
-                // only on JavaScript
                 flagGameActive = 0;
                 flagTimeReady = 0;
                 return;
@@ -513,9 +523,8 @@
 
             if (flagGameActive) {
                 if (timeMsDiffMin <= timeMsDiffMax) {
-                    $display[14] = timeMsDiffMin;
-                    $display[15] = timeMsDiffMax;
-                    console.log('NORMAL: ', timeMsDiffMin, timeMsDiffMax);
+                    $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
+                    $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
                 }
             }
         }
@@ -525,25 +534,22 @@
             flagTimeReady = 0;
             keyRaw = 0;
             triggerKeyNewGame();
-            console.log('SETUP:', $timeMs[0]);
         }
 
         function $loop() {
-            console.log('LOOP:', $timeMs[0]);
             processTimeMsBegin();
+            processRandomizer();
 
             while (timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
-                console.log(':: frame ::');
                 processKeypad();
                 processKey();
                 processAutoDown();
-                processRandomizer();
+
 
                 timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
             }
-
+            
             processTimeMsEnd();
-            console.log('-------');
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -739,7 +745,7 @@
                 { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
                 { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
                 { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
-                { code: 'ArrowRight', label: '>',    bit: 2 }  // DEFINE_KEY_RIGHT = 3
+                { code: 'ArrowRight', label: '>',    bit: 2 }, // DEFINE_KEY_RIGHT = 3
             ],
             DEFINE_SIZE_X,
             DEFINE_SIZE_Y,
@@ -862,13 +868,13 @@
 <div id="simulation-wrapper-1"></div>
 
 <footer>
-    <div id="DEBUG-MIN-MAX" style="font-family: monospace;">
+    <div>
         Use arrows & Enter
     </div>
 
     <div>
-        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">
-            https://github.com/robertrypula/simple-tetris
+        <a href="https://github.com/robertrypula/bare-blocks" target="_blank">
+            https://github.com/robertrypula/bare-blocks
         </a>
     </div>
 </footer>
