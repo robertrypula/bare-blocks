@@ -92,6 +92,7 @@
         let b = 0;
         let flagGameActive = 0;
         let flagTimeReady = 0;
+        let flagMeasurePass = 0;
         let tX = 0;
         let tY = 0;
         let tR = 0;
@@ -210,6 +211,15 @@
             a = 1 << a;
             a = a & $display[y];
         }
+        
+        function tGetXY() {
+            a = tS + b;
+            a = ROM_T[a][tR];
+            x = a >> 2;
+            y = a & 0x3;
+            x = tX + x;
+            y = tY + y;
+        }
 
         function tDraw() {
             for (b = 0; b < 4; b++) {
@@ -224,16 +234,7 @@
                 pixelClear();
             }
         }
-
-        function tGetXY() {
-            a = tS + b;
-            a = ROM_T[a][tR];
-            x = a >> 2;
-            y = a & 0x3;
-            x = tX + x;
-            y = tY + y;
-        }
-
+        
         function tIsColliding() {             
             for (b = 0; b < 4; b++) {
                 tGetXY();
@@ -244,7 +245,74 @@
                 }
             }
         }
+        
+        function tNew() {
+            tX = DEFINE_T_NEW_X;
+            tY = DEFINE_T_NEW_Y;
+            tR = DEFINE_T_NEW_R;
+            tS = tRandomShape;
+            timerKeyRepeat = DEFINE_REPEAT_OFF;  // prevents from immediately fast-dropping while holding DOWN
+        }
 
+        function actionNewGame() {
+            for (y = 0; y < DEFINE_SIZE_Y; y++) {
+                $display[y] = DEFINE_ROW_EMPTY;
+            }
+
+            tNew();
+      
+            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
+            timerAutoDown = autoDownDelay;
+            flagGameActive = 1;
+            flagMeasurePass = 1;
+            tDraw();
+        }
+        
+        function actionLeft() {
+            tX--;
+            tIsColliding();
+            
+            if (a) {
+                tX++;
+            }
+        }
+        
+        function actionRight() {
+            tX++;
+            tIsColliding();
+            
+            if (a) {
+                tX--;
+            }
+        }
+        
+        function actionRotate() {
+            tR = (tR + 1) & 0x3;
+            tIsColliding();
+            
+            if (a) {
+                tR = (tR - 1) & 0x3;
+            }
+        }
+        
+        function actionDown() {
+            tY++;
+            tIsColliding();
+            
+            if (a) {
+                tY--;
+                tDraw(); 
+                
+                clearFullRows();
+                tNew();
+                tIsColliding();
+                
+                if (a) {
+                    flagGameActive = 0;
+                }
+            }
+        }
+        
         function clearFullRows() {
             y = DEFINE_SIZE_Y_M1;
             
@@ -266,72 +334,6 @@
             while (y >= 0) {
                 $display[y] = DEFINE_ROW_EMPTY;
                 y--;
-            }
-        }
-        
-        function tNew() {
-            tX = DEFINE_T_NEW_X;
-            tY = DEFINE_T_NEW_Y;
-            tR = DEFINE_T_NEW_R;
-            tS = tRandomShape;
-            timerKeyRepeat = DEFINE_REPEAT_OFF;
-        }
-
-        function actionNewGame() {
-            for (y = 0; y < DEFINE_SIZE_Y; y++) {
-                $display[y] = DEFINE_ROW_EMPTY;
-            }
-
-            tNew();
-      
-            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
-            timerAutoDown = autoDownDelay;
-            flagGameActive = 1;
-            tDraw();
-        }
-        
-        function actionRotate() {
-            tR = (tR + 1) & 0x3;
-            tIsColliding();
-            
-            if (a) {
-                tR = (tR - 1) & 0x3;
-            }
-        }
-
-        function actionRight() {
-            tX++;
-            tIsColliding();
-            
-            if (a) {
-                tX--;
-            }
-        }
-
-        function actionLeft() {
-            tX--;
-            tIsColliding();
-            
-            if (a) {
-                tX++;
-            }
-        }
-
-        function actionDown() {
-            tY++;
-            tIsColliding();
-            
-            if (a) {
-                tY--;
-                tDraw(); 
-                
-                clearFullRows();
-                tNew();
-                tIsColliding();
-                
-                if (a) {
-                    flagGameActive = 0;
-                }
             }
         }
 
@@ -446,69 +448,84 @@
             processKey();
         }
         
-
-        function processTimeMs() {
+        function processTimeMsBegin() {
             x = timeMsSnapshot;
             timeMsSnapshot = $timeMs[0];
 
             if (!flagTimeReady) {
                 flagTimeReady = 1;
+                flagMeasurePass = 0;
+                timeMsAcc = 0;
+                timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
+                timeMsDiffMax = 0;
                 return;
             }
 
             // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
             y = (timeMsSnapshot - x) & DEFINE_WORD_MAX_VALUE;
-            
-            // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
-            if (y > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                // y = DEFINE_TIME_MS_PER_FRAME;
-            }
 
-            if (y < timeMsDiffMin) {
-                timeMsDiffMin = y;
-            }
+            if (flagMeasurePass) {
+                if (y < timeMsDiffMin) {
+                    timeMsDiffMin = y;
+                }
 
-            if (y > timeMsDiffMax) {
-                timeMsDiffMax = y;
+                if (y > timeMsDiffMax) {
+                    timeMsDiffMax = y;
+                }
+
+                flagMeasurePass = 0;
             }
 
             timeMsAcc += y;
+
+            if (flagGameActive && timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
+                flagMeasurePass = 1;
+            }
         }
-        
+
+        function processTimeMsEnd() {
+            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
+                for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
+                    $display[y] = DEFINE_ROW_FULL;
+                }
+                $display[14] = timeMsDiffMin;
+                $display[15] = timeMsDiffMax;
+                document.getElementById('DEBUG-MIN-MAX').innerHTML = `min = ${timeMsDiffMin} ms, max = ${timeMsDiffMax} ms`;
+                // while (true);  // <------ on homemade CPU
+
+                // only on JavaScript
+                flagGameActive = 0;
+                flagTimeReady = 0;
+                return;
+            }
+
+            if (flagGameActive) {
+                $display[14] = timeMsDiffMin;
+                $display[15] = timeMsDiffMax;
+                document.getElementById('DEBUG-MIN-MAX').innerHTML = `min = ${timeMsDiffMin} ms, max = ${timeMsDiffMax} ms`;
+            }
+        }
+
         function $setup() {
             tRandomShape = DEFINE_T_RANDOM_SHAPE_INIT;
             flagTimeReady = 0;
             keyRaw = 0;
-            timeMsAcc = 0;
-            timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
-            timeMsDiffMax = 0;
             triggerKeyNewGame();
         }
 
         function $loop() {
-            processTimeMs();
+            processTimeMsBegin();
 
             while (timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
                 processKeypad();
                 processKey();
                 processAutoDown();
                 processRandomizer();
-                
+
                 timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
             }
-            
-            // Debug on real device:
-            // TODO stop the game on real device and draw SLOW text on the board
-            $display[14] = timeMsDiffMin;
-            $display[15] = timeMsDiffMax;
-            
-            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
-                    $display[y] = DEFINE_ROW_FULL;
-                }
-                simulationWrapper.stop('Game loop refresh rate too slow - reload the tab to reset!');  // in JS
-                // while (true);  // on homemade CPU
-            }
+
+            processTimeMsEnd();
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -529,7 +546,6 @@
             loopCount;
             frameCount;
             debugTimeStepMs;
-            flagStop;
 
             constructor(containerId, inputKeys, outputSizeX, outputSizeY, wordMaxValue, hooks, debugTimeStepMs) {
                 this.containerId = containerId;
@@ -543,7 +559,6 @@
                 this.loopCount = 0;
                 this.frameCount = 0;
                 this.debugTimeStepMs = debugTimeStepMs;
-                this.flagStop = false;
                 
                 this.animationFrame = this.animationFrame.bind(this);
             }
@@ -605,7 +620,7 @@
                     const inputKeyElement = document.createElement('div');
 
                     inputKeyElement.setAttribute('code', keyDefinition.code);
-                    inputKeyElement.innerHTML = keyDefinition.label;
+                    inputKeyElement.textContent = keyDefinition.label;
 
                     this.inputElement.append(inputKeyElement);
                     this.inputKeyElements.push(inputKeyElement);
@@ -645,6 +660,9 @@
                     const onUp = (event) => this.inputHandler(event, code, true);
 
                     element.addEventListener('pointerdown', (event) => {
+                        if (event.button !== 0) { 
+                            return; 
+                        }
                         element.setPointerCapture(event.pointerId);
                         this.inputHandler(event, code, false);
                     });
@@ -660,9 +678,6 @@
             }
 
             callLoop(time) {
-                if (this.flagStop) {
-                    return;
-                }
                 this.hooks.timeMs[0] = Math.round(time) & this.wordMaxValue;
                 this.hooks.loop();
                 this.loopCount++;
@@ -681,11 +696,6 @@
                 this.frameCount++;
 
                 requestAnimationFrame(this.animationFrame);
-            }
-
-            stop(message) {
-                this.flagStop = true;
-                alert(message);
             }
 
             run() {
@@ -834,7 +844,7 @@
 <div id="simulation-wrapper-1"></div>
 
 <footer>
-    <div>
+    <div id="DEBUG-MIN-MAX" style="font-family: monospace;">
         Use arrows & Enter
     </div>
 
