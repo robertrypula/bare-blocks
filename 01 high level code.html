@@ -50,7 +50,7 @@
         const DEFINE_ROW_FULL                = (1 << DEFINE_SIZE_X) - 1;
         const DEFINE_ROW_EMPTY               = 0;
 
-        // tetromino
+        // block
         const DEFINE_T_SHAPES_STRIDE         = 4;
         const DEFINE_T_SHAPES_SCALED         = 7 * DEFINE_T_SHAPES_STRIDE;
         const DEFINE_T_RANDOM_SHAPE_INIT     = 0 * DEFINE_T_SHAPES_STRIDE;
@@ -509,7 +509,7 @@
             }
         }
 
-        function processTimeMsEnd() {
+        function processTimeMsEnd() {      
             if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
                 a = DEFINE_ROW_FULL;
                 displayFill();
@@ -521,11 +521,9 @@
                 return;
             }
 
-            if (flagGameActive) {
-                if (timeMsDiffMin <= timeMsDiffMax) {
-                    $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
-                    $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
-                }
+            if (flagGameActive && (timeMsDiffMin <= timeMsDiffMax)) {
+                $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
+                $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
             }
         }
 
@@ -544,7 +542,6 @@
                 processKeypad();
                 processKey();
                 processAutoDown();
-
 
                 timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
             }
