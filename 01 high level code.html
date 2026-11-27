@@ -19,33 +19,36 @@
             If you find the code useful please Star the project
             on GitHub - this really gives me a kick for making more
             stuff like that. Thanks in advance! :)
-            
+
             Tags
-            
+
                 - Classic falling-blocks puzzle game
                 - Brick game
                 - 8x16 LED matrix
                 - Falling blocks
                 - Bare Blocks
-          
-          
+
+
             https://github.com/robertrypula/bare-blocks
             (c) Robert Rypuła 2022 - 2026
-            
+
         */
-        
-        function createBareBlocks(__wordSize, __sizeY) {
-           
+
+        function createBareBlocks(config = {}) {
+            config = { ...config };
+            config.wordSize = (config.wordSize >= 4 && config.wordSize <= 30) ? config.wordSize : 8;
+            config.sizeY = (config.sizeY >= 4 && config.sizeY <= 60) ? config.sizeY : 16;
+
             // ---------------------------------------------------------------------------------------------------------
             // defines - find and replace in the code before compiling into your own programming language or assembly
-                   
+
             // CPU / word
-            const DEFINE_WORD_SIZE               = __wordSize;
+            const DEFINE_WORD_SIZE               = config.wordSize;
             const DEFINE_WORD_MAX_VALUE          = (1 << DEFINE_WORD_SIZE) - 1;
 
             // display
             const DEFINE_SIZE_X                  = DEFINE_WORD_SIZE;
-            const DEFINE_SIZE_Y                  = __sizeY;
+            const DEFINE_SIZE_Y                  = config.sizeY;
             const DEFINE_SIZE_X_M1               = DEFINE_SIZE_X - 1;
             const DEFINE_SIZE_Y_M1               = DEFINE_SIZE_Y - 1;
             const DEFINE_SIZE_Y_M2               = DEFINE_SIZE_Y - 2;
@@ -81,20 +84,20 @@
 
             // ---------------------------------------------------------------------------------------------------------
             // variables - stored in RAM or custom CPU registers address space
-            // '$' prefix = hardware I/O registers (keypad, display, timer)
+            // '$' prefix = hardware I/O registers (keypad, display, timeMs)
 
             let $keypad = [0];
             let $display = [
                 0b00000000,  // row #0
-                0b00000000,  // row #1 
+                0b00000000,  // row #1
                 0b00000000,  // row #2
-                0b00000000,  // row #3 
+                0b00000000,  // row #3
                 0b00000000,  // row #4
-                0b00000000,  // row #5 
+                0b00000000,  // row #5
                 0b00000000,  // row #6
                 0b00000000,  // row #7
                 0b00000000,  // row #8
-                0b00000000,  // row #9 
+                0b00000000,  // row #9
                 0b00000000,  // row #10
                 0b00000000,  // row #11
                 0b00000000,  // row #12
@@ -103,7 +106,7 @@
                 0b00000000,  // row #15
             ];
             let $timeMs = [0];
-            
+
             let timeMsSnapshot = 0;
             let timeMsAcc = 0;
             let timeMsDiffMin = 0;
@@ -128,36 +131,36 @@
 
             // ---------------------------------------------------------------------------------------------------------
             // constants - stored in data ROM
-            
+
             /*
                 Word size vs ROM organization analysis:
-                
+
                     - 16 bit+   You can compress 4 rotation rows in TWO BYTES
                                 to save memory (4 * 4 bit = 16 bit).
                                 Adjustment needed:
                                     - bGetXY
-                                    
+
                     - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                                 to save memory (2 * 4 bit = 8 bit).
                                 Adjustment needed:
                                     - bGetXY
-                                    
-                    - < 8 bit   No compression possible anymore. Dedicated memory 
+
+                    - < 8 bit   No compression possible anymore. Dedicated memory
                                 location is needed for each rotation row.
-                    
-                    - 7 bit     It's the lowest you can get (2^7 = 128) to directly map 
+
+                    - 7 bit     It's the lowest you can get (2^7 = 128) to directly map
                                 all ROM values (7 * 4 * 4 = 112)
-                    
+
                     - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
-                    
-                    - 5 bit     32 ROM rows and max 32 ROM columns 
+
+                    - 5 bit     32 ROM rows and max 32 ROM columns
                                 Adjustment needed:
                                     - DEFINE_AUTO_DOWN_DELAY_MAX value needs to stay below 32
                                     - DEFINE_TIME_MS_LOOP_TOO_SLOW value needs to stay below 32
-                                    
-                    - 4 bit     16 ROM rows and max 16 ROM columns 
-                                With some code modifications that's the absolute 
-                                lowest we can get. Each register and ALU can process 
+
+                    - 4 bit     16 ROM rows and max 16 ROM columns
+                                With some code modifications that's the absolute
+                                lowest we can get. Each register and ALU can process
                                 numbers in range from -8 to 7 or from 0 to 15.
                                 Unfortunately we cannot use 'I' shape anymore because
                                 it will clear the line on rotation where it's horizontal.
@@ -168,37 +171,37 @@
                 [0b0101, 0b1001, 0b0110, 0b0101], //  1 #### (1,1)  |  1 ..#. (2,1)  |  1 .... (1,2)  |  1 .#.. (1,1)
                 [0b1001, 0b1010, 0b1010, 0b0110], //  2 .... (2,1)  |  2 ..#. (2,2)  |  2 #### (2,2)  |  2 .#.. (1,2)
                 [0b1101, 0b1011, 0b1110, 0b0111], //  3 .... (3,1)  |  3 ..#. (2,3)  |  3 .... (3,2)  |  3 .#.. (1,3)
-                
+
                 // 1: 'L' shape                         0123             0123             0123             0123
                 [0b1000, 0b0100, 0b0001, 0b0000], //  0 ..#. (2,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 ##.. (0,0)
                 [0b0001, 0b0101, 0b0101, 0b0100], //  1 ###. (0,1)  |  1 .#.. (1,1)  |  1 ###. (1,1)  |  1 .#.. (1,0)
                 [0b0101, 0b0110, 0b1001, 0b0101], //  2 .... (1,1)  |  2 .##. (1,2)  |  2 #... (2,1)  |  2 .#.. (1,1)
                 [0b1001, 0b1010, 0b0010, 0b0110], //  3 .... (2,1)  |  3 .... (2,2)  |  3 .... (0,2)  |  3 .... (1,2)
-                
+
                 // 2: 'O' shape                         0123             0123             0123             0123
                 [0b0100, 0b0100, 0b0100, 0b0100], //  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)
                 [0b1000, 0b1000, 0b1000, 0b1000], //  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)
                 [0b0101, 0b0101, 0b0101, 0b0101], //  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)
                 [0b1001, 0b1001, 0b1001, 0b1001], //  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)
-                
+
                 // 3: 'S' shape                         0123             0123             0123             0123
                 [0b0100, 0b0100, 0b0101, 0b0000], //  0 .##. (1,0)  |  0 .#.. (1,0)  |  0 .... (1,1)  |  0 #... (0,0)
                 [0b1000, 0b0101, 0b1001, 0b0001], //  1 ##.. (2,0)  |  1 .##. (1,1)  |  1 .##. (2,1)  |  1 ##.. (0,1)
                 [0b0001, 0b1001, 0b0010, 0b0101], //  2 .... (0,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)  |  2 .#.. (1,1)
                 [0b0101, 0b1010, 0b0110, 0b0110], //  3 .... (1,1)  |  3 .... (2,2)  |  3 .... (1,2)  |  3 .... (1,2)
-                
+
                 // 4: 'T' shape                         0123             0123             0123             0123
                 [0b0100, 0b0100, 0b0001, 0b0100], //  0 .#.. (1,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
                 [0b0001, 0b0101, 0b0101, 0b0001], //  1 ###. (0,1)  |  1 .##. (1,1)  |  1 ###. (1,1)  |  1 ##.. (0,1)
                 [0b0101, 0b1001, 0b1001, 0b0101], //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .#.. (2,1)  |  2 .#.. (1,1)
                 [0b1001, 0b0110, 0b0110, 0b0110], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (1,2)  |  3 .... (1,2)
-                
+
                 // 5: 'J' shape                         0123             0123             0123             0123
                 [0b0000, 0b0100, 0b0001, 0b0100], //  0 #... (0,0)  |  0 .##. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
                 [0b0001, 0b1000, 0b0101, 0b0101], //  1 ###. (0,1)  |  1 .#.. (2,0)  |  1 ###. (1,1)  |  1 .#.. (1,1)
                 [0b0101, 0b0101, 0b1001, 0b0010], //  2 .... (1,1)  |  2 .#.. (1,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)
                 [0b1001, 0b0110, 0b1010, 0b0110], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (1,2)
-                
+
                 // 6: 'Z' shape                         0123             0123             0123             0123
                 [0b0000, 0b1000, 0b0001, 0b0100], //  0 ##.. (0,0)  |  0 ..#. (2,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
                 [0b0100, 0b0101, 0b0101, 0b0001], //  1 .##. (1,0)  |  1 .##. (1,1)  |  1 ##.. (1,1)  |  1 ##.. (0,1)
@@ -206,7 +209,7 @@
                 [0b1001, 0b0110, 0b1010, 0b0010], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
             ];
 
-            
+
             // ---------------------------------------------------------------------------------------------------------
             // program - stored in program ROM
             // '$' prefix = entry points ($setup, $loop)
@@ -225,7 +228,7 @@
                 a = a & $display[y];
                 $display[y] = a;
             }
-            
+
             function pixelRead() {
                 // with uint it's just: x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y
                 if (x < 0 || y < 0 || x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y) {
@@ -237,19 +240,19 @@
                 a = 1 << a;
                 a = a & $display[y];
             }
-            
+
             function displayFill() {
                 for (y = 0; y < DEFINE_SIZE_Y; y++) {
                     $display[y] = a;
                 }
             }
-            
+
             function displayFullRowsClear() {
                 y = DEFINE_SIZE_Y_M1;
-                
+
                 for (i = DEFINE_SIZE_Y_M1; i >= 0; i--) {
                     a = $display[i];
-                    
+
                     if (a === DEFINE_ROW_FULL) {
                         if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
                             autoDownDelay--;
@@ -261,13 +264,13 @@
                         y--;
                     }
                 }
-                
+
                 while (y >= 0) {
                     $display[y] = DEFINE_ROW_EMPTY;
                     y--;
                 }
             }
-            
+
             function bGetXY() {
                 a = bS + i;
                 a = ROM_B[a][bR];
@@ -290,8 +293,8 @@
                     pixelClear();
                 }
             }
-            
-            function bIsColliding() {             
+
+            function bIsColliding() {
                 for (i = 0; i < 4; i++) {
                     bGetXY();
                     pixelRead();
@@ -301,7 +304,7 @@
                     }
                 }
             }
-            
+
             function bNew() {
                 bX = DEFINE_B_NEW_X;
                 bY = DEFINE_B_NEW_Y;
@@ -321,46 +324,46 @@
                 flagGameActive = 1;
                 flagMeasurePass = 1;
             }
-            
+
             function actionLeft() {
                 bX--;
                 bIsColliding();
-                
+
                 if (a) {
                     bX++;
                 }
             }
-            
+
             function actionRight() {
                 bX++;
                 bIsColliding();
-                
+
                 if (a) {
                     bX--;
                 }
             }
-            
+
             function actionRotate() {
                 bR = (bR + 1) & 0x3;
                 bIsColliding();
-                
+
                 if (a) {
                     bR = (bR - 1) & 0x3;
                 }
             }
-            
+
             function actionDown() {
                 bY++;
                 bIsColliding();
-                
+
                 if (a) {
                     bY--;
-                    bDraw(); 
-                    
+                    bDraw();
+
                     displayFullRowsClear();
                     bNew();
                     bIsColliding();
-                    
+
                     if (a) {
                         flagGameActive = 0;
                     }
@@ -371,7 +374,7 @@
                 if (!key) {
                     return;
                 }
-            
+
                 if (key === DEFINE_KEY_NEW_GAME) {
                     actionNewGame();
                     return;
@@ -379,7 +382,7 @@
 
                 if (flagGameActive) {
                     bErase();
-                    
+
                     if (key === DEFINE_KEY_LEFT) {
                         actionLeft();
                     } else if (key === DEFINE_KEY_RIGHT) {
@@ -389,11 +392,11 @@
                     } else if (key === DEFINE_KEY_DOWN) {
                         actionDown();
                     }
-                    
+
                     bDraw();
                 }
             }
-            
+
             function triggerKeyNewGame() {
                 key = DEFINE_KEY_NEW_GAME;
                 processKey();
@@ -417,10 +420,10 @@
                     a = a >> 1;
                 }
             }
-            
+
             function updateTimerKeyRepeat() {
                 timerKeyRepeat = DEFINE_REPEAT_OFF;
-            
+
                 if (key === DEFINE_KEY_DOWN) {
                     timerKeyRepeat = y;
                 } else if (key === DEFINE_KEY_LEFT || key === DEFINE_KEY_RIGHT) {
@@ -452,12 +455,12 @@
                     timerKeyRepeat--;
                 }
             }
-            
+
             function processAutoDown() {
                 if (!flagGameActive) {
                     return;
                 }
-                
+
                 if (key === DEFINE_KEY_DOWN) {
                     timerAutoDown = autoDownDelay;
                 } else if (timerAutoDown === 0) {
@@ -469,7 +472,7 @@
                     timerAutoDown--;
                 }
             }
-            
+
             function processRandomizer() {
                 bRandomShape += DEFINE_B_SHAPES_STRIDE;
 
@@ -477,7 +480,7 @@
                     bRandomShape -= DEFINE_B_SHAPES_SCALED;
                 }
             }
-            
+
             function processTimeMsBegin() {
                 x = timeMsSnapshot;
                 timeMsSnapshot = $timeMs[0];
@@ -513,24 +516,23 @@
                 }
             }
 
-            function processTimeMsEnd() {      
+            function processTimeMsEnd() {
                 if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
                     console.log(timeMsDiffMin, timeMsDiffMax);
-                    return;
                     a = DEFINE_ROW_FULL;
                     displayFill();
-                    $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
-                    $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
+                    // $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
+                    // $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
 
                     flagGameActive = 0;
                     flagTimeReady = 0;
                     return;
                 }
 
-                if (flagGameActive && (timeMsDiffMin <= timeMsDiffMax)) {
-                    $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
-                    $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
-                }
+                // if (flagGameActive && (timeMsDiffMin <= timeMsDiffMax)) {
+                //     $display[DEFINE_SIZE_Y_M2] = timeMsDiffMin;
+                //     $display[DEFINE_SIZE_Y_M1] = timeMsDiffMax;
+                // }
             }
 
             function $setup() {
@@ -551,23 +553,25 @@
 
                     timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
                 }
-                
+
                 processTimeMsEnd();
             }
-            
+
             // ---------------------------------------------------------------------------------------------------------
-            
+
             return {
                 sizeX: DEFINE_SIZE_X,
                 sizeY: DEFINE_SIZE_Y,
                 wordMaxValue: DEFINE_WORD_MAX_VALUE,
-                hooks: {
+                io: {
                     timeMs: $timeMs,
                     keypad: $keypad,
                     display: $display,
+                },
+                entry: {
                     setup: $setup,
-                    loop: $loop
-                }
+                    loop: $loop,
+                },
             };
         }
 
@@ -577,46 +581,40 @@
             containerElement;
             outputElement;
             inputElement;
-            
+
             outputPixelElements;
             inputKeyElements;
-            
+
             lastDisplay;
             lastKeypad;
             loopCount;
             frameCount;
-           
+
             containerId;
             inputKeys;
-            outputSizeX;
-            outputSizeY;
-            wordMaxValue;
-            hooks;
+            program;
             debugTimeStepMs;
-            
-            constructor(containerId, inputKeys, outputSizeX, outputSizeY, wordMaxValue, hooks, debugTimeStepMs) {
+
+            constructor(config) {
                 this.outputPixelElements = [];
                 this.inputKeyElements = [];
-                
+
                 this.lastDisplay = [];
                 this.lastKeypad = -1;
                 this.loopCount = 0;
                 this.frameCount = 0;
-            
-                this.containerId = containerId;
-                this.inputKeys = inputKeys;
-                this.outputSizeX = outputSizeX;
-                this.outputSizeY = outputSizeY;
-                this.wordMaxValue = wordMaxValue;
-                this.hooks = hooks;
-                this.debugTimeStepMs = debugTimeStepMs;
-                
+
+                this.containerId = config.containerId;
+                this.inputKeys = config.inputKeys;
+                this.program = config.program;
+                this.debugTimeStepMs = config.debugTimeStepMs ?? 0;
+
                 this.animationFrame = this.animationFrame.bind(this);
             }
 
             renderOutput() {
-                for (let y = 0; y < this.outputSizeY; y++) {
-                    const row = this.hooks.display[y];
+                for (let y = 0; y < this.program.sizeY; y++) {
+                    const row = this.program.io.display[y];
                     const prev = this.lastDisplay[y];
 
                     if (row === prev) {
@@ -626,17 +624,17 @@
                     const changed = row ^ prev;
                     this.lastDisplay[y] = row;
 
-                    for (let x = 0; x < this.outputSizeX; x++) {
-                        const mask = 1 << (this.outputSizeX - 1 - x);
+                    for (let x = 0; x < this.program.sizeX; x++) {
+                        const mask = 1 << (this.program.sizeX - 1 - x);
                         if (changed & mask) {
-                            this.outputPixelElements[y * this.outputSizeX + x].classList.toggle('active', Boolean(row & mask));
+                            this.outputPixelElements[y * this.program.sizeX + x].classList.toggle('active', Boolean(row & mask));
                         }
                     }
                 }
             }
 
             renderInput() {
-                const keypad = this.hooks.keypad[0];
+                const keypad = this.program.io.keypad[0];
 
                 if (keypad === this.lastKeypad) {
                     return;
@@ -650,15 +648,15 @@
             }
 
             createHTMLElementsOutput() {
-                this.containerElement.style.setProperty('--cols', this.outputSizeX);
-                this.containerElement.style.setProperty('--rows', this.outputSizeY);
+                this.containerElement.style.setProperty('--cols', this.program.sizeX);
+                this.containerElement.style.setProperty('--rows', this.program.sizeY);
 
                 this.outputElement = document.createElement('div');
                 this.outputElement.classList.add('output');
                 this.outputPixelElements = [];
-                this.lastDisplay = new Array(this.outputSizeY).fill(0);
+                this.lastDisplay = new Array(this.program.sizeY).fill(0);
 
-                for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
+                for (let i = 0; i < this.program.sizeX * this.program.sizeY; i++) {
                     const divElement = document.createElement('div');
                     this.outputElement.append(divElement);
                     this.outputPixelElements.push(divElement);
@@ -666,10 +664,10 @@
 
                 this.containerElement.append(this.outputElement);
 
-                if (this.hooks.display.length !== this.outputSizeY) {
-                    this.hooks.display.length = 0;
-                    for (let y = 0; y < this.outputSizeY; y++) {
-                        this.hooks.display.push(0);
+                if (this.program.io.display.length !== this.program.sizeY) {
+                    this.program.io.display.length = 0;
+                    for (let y = 0; y < this.program.sizeY; y++) {
+                        this.program.io.display.push(0);
                     }
                 }
             }
@@ -718,23 +716,23 @@
                 if (!keyDefinition) {
                     return;
                 }
-                
+
                 if (event.cancelable) {
                     event.preventDefault();
                 }
-                
+
                 if (!isUp && event.repeat) {
                     return;
                 }
-                
-                this.hooks.keypad[0] = isUp
-                    ? this.bitClear(this.hooks.keypad[0], keyDefinition.bit)
-                    : this.bitSet(this.hooks.keypad[0], keyDefinition.bit);
+
+                this.program.io.keypad[0] = isUp
+                    ? this.bitClear(this.program.io.keypad[0], keyDefinition.bit)
+                    : this.bitSet(this.program.io.keypad[0], keyDefinition.bit);
             }
 
             registerEvents() {
                 const clearKeypad = () => {
-                    this.hooks.keypad[0] = 0;
+                    this.program.io.keypad[0] = 0;
                 };
 
                 document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
@@ -764,13 +762,13 @@
             }
 
             callSetup(time) {
-                this.hooks.timeMs[0] = Math.round(time) & this.wordMaxValue;
-                this.hooks.setup();
+                this.program.io.timeMs[0] = Math.round(time) & this.program.wordMaxValue;
+                this.program.entry.setup();
             }
 
             callLoop(time) {
-                this.hooks.timeMs[0] = Math.round(time) & this.wordMaxValue;
-                this.hooks.loop();
+                this.program.io.timeMs[0] = Math.round(time) & this.program.wordMaxValue;
+                this.program.entry.loop();
                 this.loopCount++;
             }
 
@@ -795,6 +793,8 @@
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
+                this.renderOutput();
+                this.renderInput();
 
                 if (this.debugTimeStepMs) {
                     this.callSetup(0);
@@ -833,8 +833,8 @@
 
             --pixel-border-min: 2px;
             --pixel-border-ratio: 0.138;
-            --pixel-outer-inset: 2.6%;
-            --pixel-inner-inset: 26.3%;
+            --pixel-outer-margin: 0.026;
+            --pixel-inner-gap: 0.099;
             --pixel-off-opacity: 0.05;
 
             --font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
@@ -875,6 +875,7 @@
             --cols: 8;
             --rows: 16;
             --keys: 5;
+            container-type: inline-size;
             width: min(var(--board-width), 100%);
 
             &.fit-viewport {
@@ -889,42 +890,29 @@
             }
 
             .output {
-                --cell: calc(100cqw / var(--cols));
+                --cell: calc((100cqw - var(--border-output) * 2 - var(--space-output) * 2) / var(--cols));
                 display: grid;
                 grid-template-columns: repeat(var(--cols), 1fr);
+                grid-auto-rows: var(--cell);
                 padding: var(--space-output);
                 border: var(--border-output) solid var(--color-ink);
                 border-radius: var(--radius);
                 background-color: var(--color-surface);
-                container-type: inline-size;
                 contain: layout style paint;
 
                 & > div {
-                    position: relative;
-                    aspect-ratio: 1;
+                    margin: calc(var(--cell) * var(--pixel-outer-margin));
+                    border: max(
+                        var(--pixel-border-min),
+                        calc(var(--cell) * var(--pixel-border-ratio))
+                    ) solid var(--color-ink);
+                    padding: max(1px, calc(var(--cell) * var(--pixel-inner-gap)));
+                    background-color: var(--color-ink);
+                    background-clip: content-box;
                     opacity: var(--pixel-off-opacity);
 
                     &.active {
                         opacity: 0.999;
-                    }
-
-                    &::before,
-                    &::after {
-                        position: absolute;
-                        content: '';
-                    }
-
-                    &::before {
-                        border: max(
-                            var(--pixel-border-min),
-                            calc(var(--cell) * var(--pixel-border-ratio))
-                        ) solid var(--color-ink);
-                        inset: var(--pixel-outer-inset);
-                    }
-
-                    &::after {
-                        background-color: var(--color-ink);
-                        inset: var(--pixel-inner-inset);
                     }
                 }
             }
@@ -933,7 +921,6 @@
                 margin-top: var(--space-section);
                 display: flex;
                 gap: var(--space-gap);
-                container-type: inline-size;
 
                 & > button {
                     flex: 1;
@@ -993,7 +980,7 @@
             }
         }
     </style>
-    
+
     <script>
         const inputKeys = [
             { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  }, // DEFINE_KEY_LEFT = 2
@@ -1006,19 +993,14 @@
         const simulationWrappers = [
             'simulation-wrapper-1',
             'simulation-wrapper-2',
-        ].map((containerId) => {
-            const game = createBareBlocks(30, 64);
-
-            return new SimulationWrapper(
-                containerId,
-                inputKeys,
-                game.sizeX,
-                game.sizeY,
-                game.wordMaxValue,
-                game.hooks,
-                0
-            );
-        });
+        ].map((containerId) => new SimulationWrapper({
+            containerId,
+            inputKeys,
+            program: createBareBlocks({
+                wordSize: 8,
+                sizeY: 16,
+            }),
+        }));
 
         document.addEventListener('DOMContentLoaded', () => {
             simulationWrappers.forEach((wrapper) => wrapper.run());
