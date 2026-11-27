@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8"/>
+    <meta charset="UTF-8">
     <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
         /*
@@ -637,19 +637,22 @@
                 this.inputKeyElements = [];
 
                 this.inputKeys.forEach((keyDefinition) => {
-                    const inputKeyElement = document.createElement('div');
+                    const inputKeyElement = document.createElement('button');
+                    const labelElement = document.createElement('span');
 
+                    inputKeyElement.type = 'button';
                     inputKeyElement.setAttribute('code', keyDefinition.code);
-                    inputKeyElement.textContent = keyDefinition.label;
+                    labelElement.textContent = keyDefinition.label;
 
                     if (keyDefinition.label.length === 1) {
                         inputKeyElement.classList.add('icon');
                     }
 
                     if (keyDefinition.rotate) {
-                        inputKeyElement.style.rotate = `${keyDefinition.rotate}deg`;
+                        labelElement.style.rotate = `${keyDefinition.rotate}deg`;
                     }
 
+                    inputKeyElement.append(labelElement);
                     this.inputElement.append(inputKeyElement);
                     this.inputKeyElements.push(inputKeyElement);
                 });
@@ -774,6 +777,7 @@
             --color-link-border: rgba(6, 16, 6, 0.4);
             --color-link-hover: #7b9380;
 
+            --board-min-width: 200px;
             --board-width: 340px;
             --board-max-width: 440px;
             --viewport-chrome: 80px;
@@ -797,13 +801,14 @@
             --font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
             --font-size-button: clamp(12px, 5cqw, 20px);
             --font-size-icon: clamp(22px, 9.5cqw, 40px);
-            --icon-stroke: 0.05em;
             --font-size-footer: 12px;
             --footer-line-height: 1.6;
             --footer-opacity: 0.78;
         }
 
-        * {
+        *,
+        *::before,
+        *::after {
             box-sizing: border-box;
         }
 
@@ -835,9 +840,12 @@
 
             &.fit-viewport {
                 width: min(
-                    var(--board-max-width),
                     100%,
-                    calc((100dvh - var(--viewport-chrome)) / (var(--rows) / var(--cols) + 1 / var(--keys)))
+                    clamp(
+                        var(--board-min-width),
+                        calc((100dvh - var(--viewport-chrome)) / (var(--rows) / var(--cols) + 1 / var(--keys))),
+                        var(--board-max-width)
+                    )
                 );
             }
 
@@ -855,13 +863,13 @@
                     position: relative;
                     aspect-ratio: 1;
 
-                    &:before,
-                    &:after {
+                    &::before,
+                    &::after {
                         position: absolute;
                         content: '';
                     }
 
-                    &:before {
+                    &::before {
                         border: max(
                             var(--pixel-border-min),
                             calc(var(--cell) * var(--pixel-border-ratio))
@@ -869,7 +877,7 @@
                         inset: var(--pixel-outer-inset);
                     }
 
-                    &:after {
+                    &::after {
                         background-color: var(--color-ink);
                         inset: var(--pixel-inner-inset);
                     }
@@ -882,12 +890,14 @@
                 gap: var(--space-gap);
                 container-type: inline-size;
 
-                & > div {
-                    position: relative;
+                & > button {
                     flex: 1;
                     min-width: 0;
                     aspect-ratio: 1;
+                    padding: 0;
                     background-color: var(--color-surface);
+                    color: inherit;
+                    font-family: inherit;
                     font-size: var(--font-size-button);
                     font-weight: bold;
                     line-height: 1;
@@ -902,15 +912,19 @@
                     -webkit-user-select: none;
                     -webkit-touch-callout: none;
                     touch-action: none;
-                    
+
                     &.icon {
                         font-size: var(--font-size-icon);
-                        -webkit-text-stroke: var(--icon-stroke) currentColor;
                     }
 
                     &.pressed {
                         background-color: var(--color-ink);
                         color: var(--color-bg);
+                    }
+
+                    &:focus-visible {
+                        outline: var(--border-input) solid var(--color-ink);
+                        outline-offset: 2px;
                     }
                 }
             }
@@ -938,9 +952,9 @@
 
 <body onload="simulationWrapper.run()">
 
-    <div class="simulations">
+    <main class="simulations">
         <div id="simulation-wrapper-1" class="fit-viewport"></div>
-    </div>
+    </main>
 
     <footer>
         <div>
@@ -948,7 +962,7 @@
         </div>
 
         <div>
-            <a href="https://github.com/robertrypula/bare-blocks" target="_blank">
+            <a href="https://github.com/robertrypula/bare-blocks" target="_blank" rel="noopener noreferrer">
                 https://github.com/robertrypula/bare-blocks
             </a>
         </div>
