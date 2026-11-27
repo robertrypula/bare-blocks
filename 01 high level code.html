@@ -493,8 +493,6 @@
 
                 // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
                 y = (timeMsSnapshot - x) & DEFINE_WORD_MAX_VALUE; // remove '& DEFINE_WORD_MAX_VALUE' on real CPU
-                
-                console.log(y);
 
                 if (flagMeasurePass) {
                     if (y < timeMsDiffMin) {
@@ -517,7 +515,7 @@
 
             function processTimeMsEnd() {      
                 if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                    // console.log(timeMsDiffMin, timeMsDiffMax);
+                    console.log(timeMsDiffMin, timeMsDiffMax);
                     return;
                     a = DEFINE_ROW_FULL;
                     displayFill();
@@ -619,15 +617,20 @@
             renderOutput() {
                 for (let y = 0; y < this.outputSizeY; y++) {
                     const row = this.hooks.display[y];
+                    const prev = this.lastDisplay[y];
 
-                    if (row === this.lastDisplay[y]) {
+                    if (row === prev) {
                         continue;
                     }
+
+                    const changed = row ^ prev;
                     this.lastDisplay[y] = row;
 
                     for (let x = 0; x < this.outputSizeX; x++) {
-                        const isOn = Boolean(row & (1 << (this.outputSizeX - 1 - x)));
-                        this.outputPixelElements[y * this.outputSizeX + x].classList.toggle('active', isOn);
+                        const mask = 1 << (this.outputSizeX - 1 - x);
+                        if (changed & mask) {
+                            this.outputPixelElements[y * this.outputSizeX + x].classList.toggle('active', Boolean(row & mask));
+                        }
                     }
                 }
             }
@@ -652,15 +655,16 @@
 
                 this.outputElement = document.createElement('div');
                 this.outputElement.classList.add('output');
-                this.containerElement.append(this.outputElement);
                 this.outputPixelElements = [];
-                this.lastDisplay = [];
+                this.lastDisplay = new Array(this.outputSizeY).fill(0);
 
                 for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
                     const divElement = document.createElement('div');
                     this.outputElement.append(divElement);
                     this.outputPixelElements.push(divElement);
                 }
+
+                this.containerElement.append(this.outputElement);
 
                 if (this.hooks.display.length !== this.outputSizeY) {
                     this.hooks.display.length = 0;
@@ -885,6 +889,7 @@
             }
 
             .output {
+                --cell: calc(100cqw / var(--cols));
                 display: grid;
                 grid-template-columns: repeat(var(--cols), 1fr);
                 padding: var(--space-output);
@@ -892,15 +897,15 @@
                 border-radius: var(--radius);
                 background-color: var(--color-surface);
                 container-type: inline-size;
+                contain: layout style paint;
 
                 & > div {
-                    --cell: calc(100cqw / var(--cols));
                     position: relative;
                     aspect-ratio: 1;
                     opacity: var(--pixel-off-opacity);
-                    
+
                     &.active {
-                        opacity: 1;
+                        opacity: 0.999;
                     }
 
                     &::before,
@@ -1002,7 +1007,7 @@
             'simulation-wrapper-1',
             'simulation-wrapper-2',
         ].map((containerId) => {
-            const game = createBareBlocks(25, 50);
+            const game = createBareBlocks(30, 64);
 
             return new SimulationWrapper(
                 containerId,
