@@ -606,9 +606,11 @@
             }
 
             createHTMLElementsOutput() {
+                this.containerElement.style.setProperty('--cols', this.outputSizeX);
+                this.containerElement.style.setProperty('--rows', this.outputSizeY);
+
                 this.outputElement = document.createElement('div');
                 this.outputElement.classList.add('output');
-                this.outputElement.style.setProperty('--cols', this.outputSizeX);
                 this.containerElement.append(this.outputElement);
                 this.outputPixelElements = [];
 
@@ -627,6 +629,8 @@
             }
 
             createHTMLElementsInput() {
+                this.containerElement.style.setProperty('--keys', this.inputKeys.length);
+
                 this.inputElement = document.createElement('div');
                 this.inputElement.classList.add('input');
                 this.containerElement.append(this.inputElement);
@@ -637,6 +641,14 @@
 
                     inputKeyElement.setAttribute('code', keyDefinition.code);
                     inputKeyElement.textContent = keyDefinition.label;
+
+                    if (keyDefinition.label.length === 1) {
+                        inputKeyElement.classList.add('icon');
+                    }
+
+                    if (keyDefinition.rotate) {
+                        inputKeyElement.style.rotate = `${keyDefinition.rotate}deg`;
+                    }
 
                     this.inputElement.append(inputKeyElement);
                     this.inputKeyElements.push(inputKeyElement);
@@ -734,11 +746,11 @@
         const simulationWrapper = new SimulationWrapper(
             'simulation-wrapper-1',
             [
-                { code: 'ArrowLeft',  label: '<',    bit: 1 }, // DEFINE_KEY_LEFT = 2
-                { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
-                { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
-                { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
-                { code: 'ArrowRight', label: '>',    bit: 2 }, // DEFINE_KEY_RIGHT = 3
+                { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  }, // DEFINE_KEY_LEFT = 2
+                { code: 'ArrowUp',    label: 'R',      bit: 3              }, // DEFINE_KEY_ROTATE = 4
+                { code: 'Enter',      label: 'NEW',    bit: 4              }, // DEFINE_KEY_NEW_GAME = 5
+                { code: 'ArrowDown',  label: '\u25BC', bit: 0              }, // DEFINE_KEY_DOWN = 1
+                { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 }, // DEFINE_KEY_RIGHT = 3
             ],
             DEFINE_SIZE_X,
             DEFINE_SIZE_Y,
@@ -762,7 +774,10 @@
             --color-link-border: rgba(6, 16, 6, 0.4);
             --color-link-hover: #7b9380;
 
-            --board-width: 304px;
+            --board-width: 340px;
+            --board-max-width: 440px;
+            --viewport-chrome: 80px;
+
             --space-page: 16px;
             --space-section: 12px;
             --space-gap: 6px;
@@ -773,14 +788,16 @@
             --border-output: 3px;
             --border-input: 2px;
             --border-link: 1px;
-            --button-height: 48px;
 
-            --pixel-border: clamp(2px, 1.6cqw, 5px);
-            --pixel-outer-inset: 3%;
-            --pixel-inner-inset: 26%;
+            --pixel-border-min: 2px;
+            --pixel-border-ratio: 0.138;
+            --pixel-outer-inset: 2.6%;
+            --pixel-inner-inset: 26.3%;
 
             --font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
-            --font-size-button: 14px;
+            --font-size-button: clamp(12px, 5cqw, 20px);
+            --font-size-icon: clamp(22px, 9.5cqw, 40px);
+            --icon-stroke: 0.05em;
             --font-size-footer: 12px;
             --footer-line-height: 1.6;
             --footer-opacity: 0.78;
@@ -811,7 +828,18 @@
         }
 
         .simulation-wrapper {
+            --cols: 8;
+            --rows: 16;
+            --keys: 5;
             width: min(var(--board-width), 100%);
+
+            &.fit-viewport {
+                width: min(
+                    var(--board-max-width),
+                    100%,
+                    calc((100dvh - var(--viewport-chrome)) / (var(--rows) / var(--cols) + 1 / var(--keys)))
+                );
+            }
 
             .output {
                 display: grid;
@@ -823,6 +851,7 @@
                 container-type: inline-size;
 
                 & > div {
+                    --cell: calc(100cqw / var(--cols));
                     position: relative;
                     aspect-ratio: 1;
 
@@ -833,7 +862,10 @@
                     }
 
                     &:before {
-                        border: var(--pixel-border) solid var(--color-ink);
+                        border: max(
+                            var(--pixel-border-min),
+                            calc(var(--cell) * var(--pixel-border-ratio))
+                        ) solid var(--color-ink);
                         inset: var(--pixel-outer-inset);
                     }
 
@@ -848,13 +880,17 @@
                 margin-top: var(--space-section);
                 display: flex;
                 gap: var(--space-gap);
+                container-type: inline-size;
 
                 & > div {
+                    position: relative;
                     flex: 1;
-                    height: var(--button-height);
+                    min-width: 0;
+                    aspect-ratio: 1;
                     background-color: var(--color-surface);
                     font-size: var(--font-size-button);
                     font-weight: bold;
+                    line-height: 1;
                     display: flex;
                     align-items: center;
                     justify-content: center;
@@ -866,6 +902,11 @@
                     -webkit-user-select: none;
                     -webkit-touch-callout: none;
                     touch-action: none;
+                    
+                    &.icon {
+                        font-size: var(--font-size-icon);
+                        -webkit-text-stroke: var(--icon-stroke) currentColor;
+                    }
 
                     &.pressed {
                         background-color: var(--color-ink);
@@ -898,12 +939,12 @@
 <body onload="simulationWrapper.run()">
 
     <div class="simulations">
-        <div id="simulation-wrapper-1"></div>
+        <div id="simulation-wrapper-1" class="fit-viewport"></div>
     </div>
 
     <footer>
         <div>
-            Use arrows & Enter
+            Use arrows &amp; Enter
         </div>
 
         <div>
