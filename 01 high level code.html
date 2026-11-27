@@ -38,6 +38,9 @@
             config = { ...config };
             config.wordSize = (config.wordSize >= 6 && config.wordSize <= 30) ? config.wordSize : 8;
             config.sizeY = (config.sizeY >= 6 && config.sizeY <= 60) ? config.sizeY : 16;
+            config.targetFps = (config.targetFps >= 1 && config.targetFps <= 2000) ? config.targetFps : 60;
+
+            const scaleFrom60Fps = (framesAt60Fps) => Math.max(1, Math.round(framesAt60Fps * config.targetFps / 60));
 
             // ---------------------------------------------------------------------------------------------------------
             // defines - find and replace in the code before compiling into your own programming language or assembly
@@ -59,7 +62,7 @@
             const DEFINE_B_SHAPES_STRIDE         = 4;
             const DEFINE_B_SHAPES_SCALED         = 7 * DEFINE_B_SHAPES_STRIDE;
             const DEFINE_B_RANDOM_SHAPE_INIT     = 0 * DEFINE_B_SHAPES_STRIDE;
-            const DEFINE_B_NEW_X                 = (DEFINE_SIZE_X - 4) >> 1;
+            const DEFINE_B_NEW_X                 = Math.floor((DEFINE_SIZE_X - 4) / 2);
             const DEFINE_B_NEW_Y                 = 0;
             const DEFINE_B_NEW_R                 = 0;
 
@@ -71,16 +74,16 @@
             const DEFINE_KEY_NEW_GAME            = 5;
             const DEFINE_KEYPAD_BITS             = 5;
             const DEFINE_REPEAT_OFF              = DEFINE_WORD_MAX_VALUE;
-            const DEFINE_REPEAT_DELAY_DOWN       = 4;    // wait X frames
-            const DEFINE_REPEAT_DELAY_ARROWS     = 10;   // wait X frames
-            const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frames
-            const DEFINE_REPEAT_RATE_ARROWS      = 2;    // every X frames
+            const DEFINE_REPEAT_DELAY_DOWN       = scaleFrom60Fps(4);    // wait X frames
+            const DEFINE_REPEAT_DELAY_ARROWS     = scaleFrom60Fps(10);   // wait X frames
+            const DEFINE_REPEAT_RATE_DOWN        = scaleFrom60Fps(2);    // every X frames
+            const DEFINE_REPEAT_RATE_ARROWS      = scaleFrom60Fps(2);    // every X frames
 
             // timing & gravity
-            const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frames
-            const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frames
-            const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16 ms/frame is 62.5 Hz refresh rate
-            const DEFINE_TIME_MS_LOOP_TOO_SLOW   = 35;   // detect slow loop refresh rate (slow CPU on real device)
+            const DEFINE_AUTO_DOWN_DELAY_MAX     = scaleFrom60Fps(60);   // every X frames
+            const DEFINE_AUTO_DOWN_DELAY_MIN     = scaleFrom60Fps(5);    // every X frames
+            const DEFINE_TIME_MS_PER_FRAME       = Math.max(1, Math.floor(1000 / config.targetFps));
+            const DEFINE_TIME_MS_LOOP_TOO_SLOW   = Math.max((DEFINE_TIME_MS_PER_FRAME * 2) + 3, 35);
 
             // ---------------------------------------------------------------------------------------------------------
             // variables - stored in RAM or custom CPU registers address space
@@ -109,15 +112,15 @@
 
             let timeMsSnapshot = 0;
             let timeMsAcc = 0;
-            let timeMsDiffMin = 0;
-            let timeMsDiffMax = 0;
-            let a = 0;  // accumulator / parameter / return value
-            let i = 0;  // loop counter
-            let x = 0;  // pixel X or temp
-            let y = 0;  // pixel Y or temp
+            let timeMsDiffMin = 0;     // DEBUG: remove it later
+            let timeMsDiffMax = 0;     // DEBUG: remove it later
+            let a = 0;                 // accumulator / parameter / return value
+            let i = 0;                 // loop counter
+            let x = 0;                 // pixel X or temp
+            let y = 0;                 // pixel Y or temp
             let flagGameActive = 0;
             let flagTimeReady = 0;
-            let flagMeasurePass = 0;
+            let flagMeasurePass = 0;   // DEBUG: remove it later
             let bX = 0;
             let bY = 0;
             let bR = 0;
@@ -574,9 +577,9 @@
                 },
             };
         }
-
-        // ---------------------------------------------------------------------------------------------------------
-
+    </script>
+    
+    <script>
         class SimulationWrapper {
             containerElement;
             outputElement;
@@ -593,7 +596,7 @@
             containerId;
             inputKeys;
             program;
-            debugTimeStepMs;
+            debug;
 
             constructor(config) {
                 this.outputPixelElements = [];
@@ -607,7 +610,12 @@
                 this.containerId = config.containerId;
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
-                this.debugTimeStepMs = config.debugTimeStepMs ?? 0;
+                this.debug = config.debug
+                    ? {
+                        realIntervalMs: config.debug.realIntervalMs ?? 1000,
+                        simulatedMsPerStep: config.debug.simulatedMsPerStep ?? 16,
+                    }
+                    : null;
 
                 this.animationFrame = this.animationFrame.bind(this);
             }
@@ -663,13 +671,6 @@
                 }
 
                 this.containerElement.append(this.outputElement);
-
-                if (this.program.io.display.length !== this.program.sizeY) {
-                    this.program.io.display.length = 0;
-                    for (let y = 0; y < this.program.sizeY; y++) {
-                        this.program.io.display.push(0);
-                    }
-                }
             }
 
             createHTMLElementsInput() {
@@ -700,6 +701,22 @@
                     this.inputElement.append(inputKeyElement);
                     this.inputKeyElements.push(inputKeyElement);
                 });
+            }
+            
+            resizeArray(arr, targetLength) {
+                if (arr.length !== targetLength) {
+                    arr.length = 0;
+                    
+                    for (let i = 0; i < targetLength; i++) {
+                        arr.push(0);
+                    }
+                }
+            };
+            
+            ensureIODimensions() {
+                this.resizeArray(this.program.io.display, this.program.sizeY);
+                this.resizeArray(this.program.io.keypad, 1);
+                this.resizeArray(this.program.io.timeMs, 1);
             }
 
             bitSet(value, position) {
@@ -773,7 +790,7 @@
             }
 
             animationFrame(time) {
-                if (!this.debugTimeStepMs) {
+                if (!this.debug) {
                     if (this.frameCount === 0) {
                         this.callSetup(time);
                     }
@@ -788,6 +805,7 @@
             }
 
             run() {
+                this.ensureIODimensions();
                 this.containerElement = document.getElementById(this.containerId);
                 this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
@@ -796,10 +814,13 @@
                 this.renderOutput();
                 this.renderInput();
 
-                if (this.debugTimeStepMs) {
+                if (this.debug) {
                     this.callSetup(0);
                     this.callLoop(0);
-                    setInterval(() => this.callLoop(this.loopCount * this.debugTimeStepMs), 1000);
+                    setInterval(
+                        () => this.callLoop(this.loopCount * this.debug.simulatedMsPerStep),
+                        this.debug.realIntervalMs
+                    );
                 }
 
                 requestAnimationFrame(this.animationFrame);
@@ -980,6 +1001,128 @@
             }
         }
     </style>
+    
+    <script>
+        function detectStartupFps(sampleFrames = 50) {
+            return new Promise((resolve) => {
+                const box = document.createElement('div');
+                box.setAttribute('aria-live', 'polite');
+                box.style.cssText = [
+                    'position:fixed',
+                    'left:50%',
+                    'top:50%',
+                    'z-index:9999',
+                    'width:min(320px, calc(100vw - 32px))',
+                    'padding:14px 18px',
+                    'background:#061006',
+                    'color:#6e8573',
+                    'border:2px solid #6e8573',
+                    'border-radius:10px',
+                    'font:bold 18px/1.35 ui-monospace,Cascadia Mono,SFMono-Regular,Consolas,monospace',
+                    'text-align:center',
+                    'white-space:nowrap',
+                    'pointer-events:none',
+                    'transform:translate3d(-50%, -50%, 0)',
+                ].join(';');
+
+                const label = document.createElement('div');
+                label.textContent = 'Detecting FPS...';
+
+                const track = document.createElement('div');
+                track.style.cssText = [
+                    'position:relative',
+                    'width:100%',
+                    'height:12px',
+                    'margin-top:10px',
+                    'border:2px solid #6e8573',
+                    'border-radius:4px',
+                    'overflow:hidden',
+                ].join(';');
+
+                const fill = document.createElement('div');
+                fill.style.cssText = [
+                    'width:100%',
+                    'height:100%',
+                    'background:#6e8573',
+                    'transform:scaleX(0)',
+                    'transform-origin:left center',
+                    'will-change:transform',
+                ].join(';');
+
+                track.append(fill);
+                box.append(label, track);
+                document.body.append(box);
+
+                const deltas = [];
+                let prevTime = null;
+
+                function step(now) {
+                    if (prevTime !== null) {
+                        const dt = now - prevTime;
+                        if (dt > 1 && dt < 200) {
+                            deltas.push(dt);
+                        }
+                    }
+                    prevTime = now;
+
+                    const ratio = Math.min(1, deltas.length / sampleFrames);
+                    fill.style.transform = `scaleX(${ratio})`;
+
+                    if (deltas.length < sampleFrames) {
+                        requestAnimationFrame(step);
+                        return;
+                    }
+
+                    box.remove();
+
+                    deltas.sort((a, b) => a - b);
+                    const medianMs = deltas[Math.floor(deltas.length / 2)];
+                    const rawFps = 1000 / medianMs;
+                    const commonRates = [30, 60, 75, 90, 120, 144, 165, 240, 500, 540, 750, 1000];
+
+                    let closest = 60;
+                    let bestDiff = Infinity;
+                    for (const rate of commonRates) {
+                        const diff = Math.abs(rawFps - rate);
+                        if (diff < bestDiff) {
+                            bestDiff = diff;
+                            closest = rate;
+                        }
+                    }
+
+                    resolve(bestDiff <= 5 ? closest : Math.round(rawFps));
+                }
+
+                requestAnimationFrame(step);
+            });
+        }
+        
+        function startLiveFpsCounter(elementId, intervalMs = 1000) {
+            const element = document.getElementById(elementId);
+            
+            if (!element) return;
+
+            let frames = 0;
+            let lastUpdate = performance.now();
+
+            function tick(now) {
+                frames += 1;
+                const elapsed = now - lastUpdate;
+
+                if (elapsed >= intervalMs) {
+                    const liveFps = Math.round((frames * 1000) / elapsed);
+                    
+                    element.textContent = `${liveFps}`;
+                    frames = 0;
+                    lastUpdate = now;
+                }
+
+                requestAnimationFrame(tick);
+            }
+
+            requestAnimationFrame(tick);
+        }
+    </script>
 
     <script>
         const inputKeys = [
@@ -990,19 +1133,33 @@
             { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 }, // DEFINE_KEY_RIGHT = 3
         ];
 
-        const simulationWrappers = [
-            'simulation-wrapper-1',
-            'simulation-wrapper-2',
-        ].map((containerId) => new SimulationWrapper({
-            containerId,
-            inputKeys,
-            program: createBareBlocks({
-                wordSize: 8,
-                sizeY: 16,
-            }),
-        }));
+        document.addEventListener('DOMContentLoaded', async () => {
+            const fpsStartup = await detectStartupFps();
+            const element = document.getElementById('fps-startup');
+            
+            if (element) {
+                element.textContent = fpsStartup;
+            }
+            
+            startLiveFpsCounter('fps-now');
 
-        document.addEventListener('DOMContentLoaded', () => {
+            const simulationWrappers = [
+                'simulation-wrapper-1',
+                'simulation-wrapper-2',
+            ].map((containerId) => new SimulationWrapper({
+                containerId,
+                inputKeys,
+                program: createBareBlocks({
+                    wordSize: 8,
+                    sizeY: 16,
+                    targetFps: fpsStartup,
+                }),
+                debug: 0 && {
+                    realIntervalMs: 1000,
+                    simulatedMsPerStep: 4,
+                },
+            }));
+
             simulationWrappers.forEach((wrapper) => wrapper.run());
         });
     </script>
@@ -1016,7 +1173,11 @@
 
     <footer>
         <div>
-            Use Arrows &amp; Space
+            Use Arrows &amp; Space 
+            | 
+            Startup: <span id="fps-startup">--</span> fps 
+            | 
+            Now: <span id="fps-now">--</span> fps
         </div>
 
         <div>
