@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8"/>
-    <title>Bare Blocks Game for microcontrollers</title>
+    <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 
     <script>
@@ -51,12 +51,12 @@
         const DEFINE_ROW_EMPTY               = 0;
 
         // block
-        const DEFINE_T_SHAPES_STRIDE         = 4;
-        const DEFINE_T_SHAPES_SCALED         = 7 * DEFINE_T_SHAPES_STRIDE;
-        const DEFINE_T_RANDOM_SHAPE_INIT     = 0 * DEFINE_T_SHAPES_STRIDE;
-        const DEFINE_T_NEW_X                 = (DEFINE_SIZE_X - 4) >> 1;
-        const DEFINE_T_NEW_Y                 = 0;
-        const DEFINE_T_NEW_R                 = 0;
+        const DEFINE_B_SHAPES_STRIDE         = 4;
+        const DEFINE_B_SHAPES_SCALED         = 7 * DEFINE_B_SHAPES_STRIDE;
+        const DEFINE_B_RANDOM_SHAPE_INIT     = 0 * DEFINE_B_SHAPES_STRIDE;
+        const DEFINE_B_NEW_X                 = (DEFINE_SIZE_X - 4) >> 1;
+        const DEFINE_B_NEW_Y                 = 0;
+        const DEFINE_B_NEW_R                 = 0;
 
         // keypad & repeat
         const DEFINE_KEY_DOWN                = 1;
@@ -74,7 +74,7 @@
         // timing & gravity
         const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frames
         const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frames
-        const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16ms/frame is 62.5 Hz refresh rate
+        const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16 ms/frame is 62.5 Hz refresh rate
         const DEFINE_TIME_MS_LOOP_TOO_SLOW   = 35;   // detect slow loop refresh rate (slow CPU on real device)
 
         // ---------------------------------------------------------------------------------------------------------
@@ -106,18 +106,18 @@
         let timeMsAcc = 0;
         let timeMsDiffMin = 0;
         let timeMsDiffMax = 0;
-        let a = 0;  // accumulator / return value (e.g., tIsColliding, pixelRead)
-        let b = 0;  // loop counter
+        let a = 0;  // accumulator / parameter / return value
+        let i = 0;  // loop counter
         let x = 0;  // pixel X or temp
         let y = 0;  // pixel Y or temp
         let flagGameActive = 0;
         let flagTimeReady = 0;
         let flagMeasurePass = 0;
-        let tX = 0;
-        let tY = 0;
-        let tR = 0;
-        let tS = 0;
-        let tRandomShape = 0;
+        let bX = 0;
+        let bY = 0;
+        let bR = 0;
+        let bS = 0;
+        let bRandomShape = 0;
         let key = 0;
         let keyRaw = 0;
         let timerKeyRepeat = 0;
@@ -133,12 +133,12 @@
                 - 16 bit+   You can compress 4 rotation rows in TWO BYTES
                             to save memory (4 * 4 bit = 16 bit).
                             Adjustment needed:
-                                - tGetXY
+                                - bGetXY
                                 
                 - 8 bit+    You can compress 2 rotation rows in ONE BYTE
                             to save memory (2 * 4 bit = 8 bit).
                             Adjustment needed:
-                                - tGetXY
+                                - bGetXY
                                 
                 - < 8 bit   No compression possible anymore. Dedicated memory 
                             location is needed for each rotation row.
@@ -157,8 +157,10 @@
                             With some code modifications that's the absolute 
                             lowest we can get. Each register and ALU can process 
                             numbers in range from -8 to 7 or from 0 to 15.
+                            Unfortunately we cannot use 'I' shape anymore because
+                            it will clear the line on rotation where it's horizontal.
         */
-        const ROM_T = [
+        const ROM_B = [
             // 0: 'I' shape                         0123             0123             0123             0123
             [0b0001, 0b1000, 0b0010, 0b0100], //  0 .... (0,1)  |  0 ..#. (2,0)  |  0 .... (0,2)  |  0 .#.. (1,0)
             [0b0101, 0b1001, 0b0110, 0b0101], //  1 #### (1,1)  |  1 ..#. (2,1)  |  1 .... (1,2)  |  1 .#.. (1,1)
@@ -243,15 +245,15 @@
         function displayFullRowsClear() {
             y = DEFINE_SIZE_Y_M1;
             
-            for (b = DEFINE_SIZE_Y_M1; b >= 0; b--) {
-                a = $display[b];
+            for (i = DEFINE_SIZE_Y_M1; i >= 0; i--) {
+                a = $display[i];
                 
                 if (a === DEFINE_ROW_FULL) {
                     if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
                         autoDownDelay--;
                     }
                 } else {
-                    if (b !== y) {
+                    if (i !== y) {
                         $display[y] = a;
                     }
                     y--;
@@ -264,32 +266,32 @@
             }
         }
         
-        function tGetXY() {
-            a = tS + b;
-            a = ROM_T[a][tR];
+        function bGetXY() {
+            a = bS + i;
+            a = ROM_B[a][bR];
             x = a >> 2;
             y = a & 0x3;
-            x = tX + x;
-            y = tY + y;
+            x = bX + x;
+            y = bY + y;
         }
 
-        function tDraw() {
-            for (b = 0; b < 4; b++) {
-                tGetXY();
+        function bDraw() {
+            for (i = 0; i < 4; i++) {
+                bGetXY();
                 pixelSet();
             }
         }
 
-        function tErase() {
-            for (b = 0; b < 4; b++) {
-                tGetXY();
+        function bErase() {
+            for (i = 0; i < 4; i++) {
+                bGetXY();
                 pixelClear();
             }
         }
         
-        function tIsColliding() {             
-            for (b = 0; b < 4; b++) {
-                tGetXY();
+        function bIsColliding() {             
+            for (i = 0; i < 4; i++) {
+                bGetXY();
                 pixelRead();
 
                 if (a) {
@@ -298,19 +300,19 @@
             }
         }
         
-        function tNew() {
-            tX = DEFINE_T_NEW_X;
-            tY = DEFINE_T_NEW_Y;
-            tR = DEFINE_T_NEW_R;
-            tS = tRandomShape;
+        function bNew() {
+            bX = DEFINE_B_NEW_X;
+            bY = DEFINE_B_NEW_Y;
+            bR = DEFINE_B_NEW_R;
+            bS = bRandomShape;
             timerKeyRepeat = DEFINE_REPEAT_OFF;  // stops key repeat on spawn (e.g. prevents fast-dropping while holding DOWN)
         }
 
         function actionNewGame() {
             a = DEFINE_ROW_EMPTY;
             displayFill();
-            tNew();
-            tDraw();
+            bNew();
+            bDraw();
 
             autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
             timerAutoDown = autoDownDelay;
@@ -319,43 +321,43 @@
         }
         
         function actionLeft() {
-            tX--;
-            tIsColliding();
+            bX--;
+            bIsColliding();
             
             if (a) {
-                tX++;
+                bX++;
             }
         }
         
         function actionRight() {
-            tX++;
-            tIsColliding();
+            bX++;
+            bIsColliding();
             
             if (a) {
-                tX--;
+                bX--;
             }
         }
         
         function actionRotate() {
-            tR = (tR + 1) & 0x3;
-            tIsColliding();
+            bR = (bR + 1) & 0x3;
+            bIsColliding();
             
             if (a) {
-                tR = (tR - 1) & 0x3;
+                bR = (bR - 1) & 0x3;
             }
         }
         
         function actionDown() {
-            tY++;
-            tIsColliding();
+            bY++;
+            bIsColliding();
             
             if (a) {
-                tY--;
-                tDraw(); 
+                bY--;
+                bDraw(); 
                 
                 displayFullRowsClear();
-                tNew();
-                tIsColliding();
+                bNew();
+                bIsColliding();
                 
                 if (a) {
                     flagGameActive = 0;
@@ -374,7 +376,7 @@
             }
 
             if (flagGameActive) {
-                tErase();
+                bErase();
                 
                 if (key === DEFINE_KEY_LEFT) {
                     actionLeft();
@@ -386,7 +388,7 @@
                     actionDown();
                 }
                 
-                tDraw();
+                bDraw();
             }
         }
         
@@ -404,9 +406,9 @@
             a = $keypad[0];
             keyRaw = 0;
 
-            for (b = 1; b <= DEFINE_KEYPAD_BITS; b++) {
+            for (i = 1; i <= DEFINE_KEYPAD_BITS; i++) {
                 if (a & 1) {
-                    keyRaw = b;
+                    keyRaw = i;
                     break;            // least significant bit wins - for example DOWN key before arrows
                 }
 
@@ -467,10 +469,10 @@
         }
         
         function processRandomizer() {
-            tRandomShape += DEFINE_T_SHAPES_STRIDE;
+            bRandomShape += DEFINE_B_SHAPES_STRIDE;
 
-            if (tRandomShape >= DEFINE_T_SHAPES_SCALED) {
-                tRandomShape -= DEFINE_T_SHAPES_SCALED;
+            if (bRandomShape >= DEFINE_B_SHAPES_SCALED) {
+                bRandomShape -= DEFINE_B_SHAPES_SCALED;
             }
         }
         
@@ -488,7 +490,7 @@
             }
 
             // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
-            y = (timeMsSnapshot - x) & DEFINE_WORD_MAX_VALUE;
+            y = (timeMsSnapshot - x) & DEFINE_WORD_MAX_VALUE; // remove '& DEFINE_WORD_MAX_VALUE' on real CPU
 
             if (flagMeasurePass) {
                 if (y < timeMsDiffMin) {
@@ -528,7 +530,7 @@
         }
 
         function $setup() {
-            tRandomShape = DEFINE_T_RANDOM_SHAPE_INIT;
+            bRandomShape = DEFINE_B_RANDOM_SHAPE_INIT;
             flagTimeReady = 0;
             keyRaw = 0;
             triggerKeyNewGame();
