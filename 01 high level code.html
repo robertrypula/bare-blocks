@@ -608,22 +608,15 @@
             createHTMLElementsOutput() {
                 this.outputElement = document.createElement('div');
                 this.outputElement.classList.add('output');
+                this.outputElement.style.setProperty('--cols', this.outputSizeX);
                 this.containerElement.append(this.outputElement);
                 this.outputPixelElements = [];
 
-                let divElement;
-
                 for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
-                    divElement = document.createElement('div');
-                    divElement.style.width = `${100 / this.outputSizeX}%`;
-                    divElement.style.paddingBottom = `${100 / this.outputSizeX}%`;
+                    const divElement = document.createElement('div');
                     this.outputElement.append(divElement);
                     this.outputPixelElements.push(divElement);
                 }
-
-                divElement = document.createElement('div');
-                divElement.classList.add('clearfix');
-                this.outputElement.append(divElement);
 
                 if (this.hooks.display.length !== this.outputSizeY) {
                     this.hooks.display.length = 0;
@@ -723,6 +716,7 @@
 
             run() {
                 this.containerElement = document.getElementById(this.containerId);
+                this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
@@ -761,121 +755,162 @@
     </script>
 
     <style>
-        html {
-            margin: 0;
-            padding: 0;
-        }
+        :root {
+            --color-bg: #6e8573;
+            --color-surface: rgba(6, 16, 6, 0.06);
+            --color-ink: #061006;
+            --color-link-border: rgba(6, 16, 6, 0.4);
+            --color-link-hover: #7b9380;
 
-        body {
-            margin: 0;
-            padding: 16px 0 0 0;
-            background-color: #758c7a;
-            color: #061006;
+            --board-width: 304px;
+            --space-page: 16px;
+            --space-section: 12px;
+            --space-gap: 6px;
+            --space-simulations-gap: 24px;
+            --space-output: 4px;
+            --radius: 3px;
+
+            --border-output: 3px;
+            --border-input: 2px;
+            --border-link: 1px;
+            --button-height: 48px;
+
+            --pixel-border: clamp(2px, 1.6cqw, 5px);
+            --pixel-outer-inset: 3%;
+            --pixel-inner-inset: 26%;
+
+            --font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+            --font-size-button: 14px;
+            --font-size-footer: 12px;
+            --footer-line-height: 1.6;
+            --footer-opacity: 0.78;
         }
 
         * {
             box-sizing: border-box;
         }
 
-        .output {
-            outline: 3px solid #061006;
-            width: 304px;
-            margin: 0 auto;
-            position: relative;
+        html,
+        body {
+            margin: 0;
+            padding: 0;
         }
 
-        .output > div:not(.clearfix) {
-            position: relative;
-            float: left;
+        body {
+            padding: var(--space-page);
+            background-color: var(--color-bg);
+            color: var(--color-ink);
+            font-family: var(--font-family);
         }
 
-        .output > div:not(.clearfix):before,
-        .output > div:not(.clearfix):after {
-            position: absolute;
-            content: ' ';
+        .simulations {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: var(--space-simulations-gap);
         }
 
-        .output > div:not(.clearfix):before {
-            border: 5px solid #061006;
-            bottom: 1px;
-            left: 1px;
-            right: 1px;
-            top: 1px;
-        }
+        .simulation-wrapper {
+            width: min(var(--board-width), 100%);
 
-        .output > div:not(.clearfix):after {
-            background-color: #061006;
-            bottom: 10px;
-            left: 10px;
-            right: 10px;
-            top: 10px;
-        }
+            .output {
+                display: grid;
+                grid-template-columns: repeat(var(--cols), 1fr);
+                padding: var(--space-output);
+                border: var(--border-output) solid var(--color-ink);
+                border-radius: var(--radius);
+                background-color: var(--color-surface);
+                container-type: inline-size;
 
-        .clearfix {
-            height: 0;
-            overflow: hidden;
-            clear: both;
-        }
+                & > div {
+                    position: relative;
+                    aspect-ratio: 1;
 
-        .input {
-            padding-top: 16px;
-            padding-bottom: 16px;
-            font-size: 0;
-            text-align: center;
-        }
+                    &:before,
+                    &:after {
+                        position: absolute;
+                        content: '';
+                    }
 
-        .input > div {
-            box-sizing: border-box;
-            width: 40px;
-            height: 40px;
-            margin: 0 4px 4px 0;
-            background-color: #06100605;
-            font-size: 13px;
-            font-weight: bold;
-            line-height: 1em;
-            padding-top: 12px;
-            display: inline-block;
+                    &:before {
+                        border: var(--pixel-border) solid var(--color-ink);
+                        inset: var(--pixel-outer-inset);
+                    }
 
-            border: 1px solid #758c7a;
-            outline: 1px solid #061006;
+                    &:after {
+                        background-color: var(--color-ink);
+                        inset: var(--pixel-inner-inset);
+                    }
+                }
+            }
 
-            text-align: center;
-            cursor: pointer;
+            .input {
+                margin-top: var(--space-section);
+                display: flex;
+                gap: var(--space-gap);
 
-            user-select: none;
-            -webkit-user-select: none;
-            -webkit-touch-callout: none;
-            touch-action: none;
-        }
+                & > div {
+                    flex: 1;
+                    height: var(--button-height);
+                    background-color: var(--color-surface);
+                    font-size: var(--font-size-button);
+                    font-weight: bold;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    border: var(--border-input) solid var(--color-ink);
+                    border-radius: var(--radius);
+                    cursor: pointer;
 
-        .input > div.pressed {
-            background-color: #061006;
-            color: #758c7a;
+                    user-select: none;
+                    -webkit-user-select: none;
+                    -webkit-touch-callout: none;
+                    touch-action: none;
+
+                    &.pressed {
+                        background-color: var(--color-ink);
+                        color: var(--color-bg);
+                    }
+                }
+            }
         }
 
         footer {
+            margin-top: var(--space-section);
             text-align: center;
-        }
+            font-size: var(--font-size-footer);
+            line-height: var(--footer-line-height);
+            opacity: var(--footer-opacity);
 
-        footer a {
-            color: black;
+            a {
+                color: var(--color-ink);
+                text-decoration: none;
+                border-bottom: var(--border-link) solid var(--color-link-border);
+
+                &:hover {
+                    border-bottom-color: var(--color-link-hover);
+                }
+            }
         }
     </style>
 </head>
 
 <body onload="simulationWrapper.run()">
-<div id="simulation-wrapper-1"></div>
 
-<footer>
-    <div>
-        Use arrows & Enter
+    <div class="simulations">
+        <div id="simulation-wrapper-1"></div>
     </div>
 
-    <div>
-        <a href="https://github.com/robertrypula/bare-blocks" target="_blank">
-            https://github.com/robertrypula/bare-blocks
-        </a>
-    </div>
-</footer>
+    <footer>
+        <div>
+            Use arrows & Enter
+        </div>
+
+        <div>
+            <a href="https://github.com/robertrypula/bare-blocks" target="_blank">
+                https://github.com/robertrypula/bare-blocks
+            </a>
+        </div>
+    </footer>
 </body>
 </html>
