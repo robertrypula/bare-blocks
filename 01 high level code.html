@@ -619,13 +619,11 @@
 
             lastDisplay;
             lastKeypad;
-            loopCount;
-            frameCount;
 
             containerId;
             inputKeys;
             program;
-            debug;
+            maxDeltaMs;
             lastTime;
             timeOffset;
 
@@ -635,19 +633,12 @@
 
                 this.lastDisplay = [];
                 this.lastKeypad = -1;
-                this.loopCount = 0;
-                this.frameCount = 0;
 
                 this.containerId = config.containerId;
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
-                this.debug = config.debug
-                    ? {
-                        realIntervalMs: config.debug.realIntervalMs ?? 1000,
-                        simulatedMsPerStep: config.debug.simulatedMsPerStep ?? 16,
-                    }
-                    : null;
-                    
+                this.maxDeltaMs = Math.max(250, Math.round((1000 / this.program.targetFps) * 3));
+
                 this.lastTime = null;
                 this.timeOffset = 0;
 
@@ -820,31 +811,31 @@
             callLoop(time) {
                 this.program.io.timeMs[0] = Math.round(time) & this.program.wordMaxValue;
                 this.program.entry.loop();
-                this.loopCount++;
             }
 
-            animationFrame(time) {
-                if (!this.debug) {
-                    const delta = this.lastTime === null ? 0 : time - this.lastTime;
+            step(time) {
+                if (this.lastTime === null) {
+                    this.lastTime = time;
+                    this.callSetup(time);
+                    this.callLoop(time);
+                } else {
+                    const delta = time - this.lastTime;
                     this.lastTime = time;
 
-                    if (delta > 250) {
+                    if (delta > this.maxDeltaMs) {
                         this.timeOffset += delta;
-                        requestAnimationFrame(this.animationFrame);
                         return;
                     }
 
-                    const simTime = time - this.timeOffset;
-                    if (this.frameCount === 0) {
-                        this.callSetup(simTime);
-                    }
-                    this.callLoop(simTime);
+                    this.callLoop(time - this.timeOffset);
                 }
 
                 this.renderOutput();
                 this.renderInput();
-                this.frameCount++;
+            }
 
+            animationFrame(time) {
+                this.step(time);
                 requestAnimationFrame(this.animationFrame);
             }
 
@@ -855,19 +846,13 @@
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
-                this.renderOutput();
-                this.renderInput();
 
-                if (this.debug) {
-                    this.callSetup(0);
-                    this.callLoop(0);
-                    setInterval(
-                        () => this.callLoop(this.loopCount * this.debug.simulatedMsPerStep),
-                        this.debug.realIntervalMs
-                    );
+                if (this.program.targetFps < 55) {
+                    this.step(performance.now());
+                    setInterval(() => this.step(performance.now()), 1000 / this.program.targetFps);
+                } else {
+                    requestAnimationFrame(this.animationFrame);
                 }
-
-                requestAnimationFrame(this.animationFrame);
             }
         }
     </script>
@@ -1168,9 +1153,9 @@
         document.addEventListener('DOMContentLoaded', async () => {
             const startupEl = document.getElementById('fps-startup');
             const nowEl = document.getElementById('fps-now');
-            let fpsStartup = await detectStartupFps();
-            
-            fpsStartup = 20;  // override if you want to check lower fps
+
+            const fpsOverride = 20;  // set to null to use monitor refresh rate
+            const fpsStartup = fpsOverride ?? await detectStartupFps();
 
             if (startupEl) {
                 startupEl.textContent = fpsStartup;
@@ -1188,15 +1173,11 @@
                 containerId,
                 inputKeys,
                 program: createBareBlocks({
-                    wordSize: 7,
+                    wordSize: 8,
                     sizeX: 7,
                     sizeY: 12,
                     targetFps: fpsStartup,
                 }),
-                debug: 1 && {
-                    realIntervalMs: Math.round(1000 / fpsStartup),
-                    simulatedMsPerStep: Math.round(1000 / fpsStartup),
-                },
             }));
 
             simulationWrappers.forEach((wrapper) => wrapper.run());
