@@ -346,7 +346,6 @@
                 autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
                 timerAutoDown = autoDownDelay;
                 flagGameActive = 1;
-                flagMeasurePass = 1;
             }
 
             function actionLeft() {
@@ -580,12 +579,12 @@
                 this.inputKeyElements = [];
 
                 this.lastDisplay = [];
-                this.lastKeypad = -1;
+                this.lastKeypad = 0;
 
                 this.containerId = config.containerId;
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
-                this.maxDeltaMs = Math.max(250, Math.round((1000 / this.program.targetFps) * 3));
+                this.maxDeltaMs = Math.max(250, 3 * (1000 / this.program.targetFps));
 
                 this.lastTime = null;
                 this.timeOffset = 0;
@@ -653,7 +652,7 @@
                 this.inputElement.classList.add('input');
                 this.containerElement.append(this.inputElement);
                 this.inputKeyElements = [];
-                this.lastKeypad = -1;
+                this.lastKeypad = 0;
 
                 this.inputKeys.forEach((keyDefinition) => {
                     const inputKeyElement = document.createElement('button');
@@ -718,11 +717,14 @@
                 this.program.io.keypad[0] = isUp
                     ? this.bitClear(this.program.io.keypad[0], keyDefinition.bit)
                     : this.bitSet(this.program.io.keypad[0], keyDefinition.bit);
+                    
+                this.renderInput();
             }
 
             registerEvents() {
                 const clearKeypad = () => {
                     this.program.io.keypad[0] = 0;
+                    this.renderInput();
                 };
 
                 document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
@@ -779,7 +781,6 @@
                 }
 
                 this.renderOutput();
-                this.renderInput();
             }
 
             animationFrame(time) {
@@ -788,8 +789,13 @@
             }
 
             run() {
-                this.ensureIODimensions();
                 this.containerElement = document.getElementById(this.containerId);
+                
+                if (!this.containerElement) {
+                    return;
+                }
+            
+                this.ensureIODimensions();
                 this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
@@ -1118,7 +1124,7 @@
 
             const simulationWrappers = [
                 'simulation-wrapper-1',
-                'simulation-wrapper-2',
+                // 'simulation-wrapper-2',
             ].map((containerId) => new SimulationWrapper({
                 containerId,
                 inputKeys,
@@ -1138,7 +1144,7 @@
 <body>
     <main class="simulations">
         <div id="simulation-wrapper-1" class="fit-viewport"></div>
-        <div id="simulation-wrapper-2" class="fit-viewport"></div>
+        <!-- <div id="simulation-wrapper-2" class="fit-viewport"></div> -->
     </main>
 
     <footer>
