@@ -81,7 +81,7 @@
             DEFINE.B_NEW_Y                 = 0;
             DEFINE.B_NEW_R                 = 0;
 
-            // keypad & repeat
+            // keypad
             DEFINE.KEY_DOWN                = 1;
             DEFINE.KEY_LEFT                = 2;
             DEFINE.KEY_RIGHT               = 3;
@@ -89,15 +89,15 @@
             DEFINE.KEY_NEW_GAME            = 5;
             DEFINE.KEYPAD_BITS             = 5;
             DEFINE.REPEAT_OFF              = DEFINE.WORD_MAX_VALUE;
-            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(65);       // wait X frames (4 at 60 fps)
-            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(165);      // wait X frames (10 at 60 fps)
-            DEFINE.REPEAT_RATE_DOWN        = msToFrames(35);       // every X frames (2 at 60 fps)
-            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(35);       // every X frames (2 at 60 fps)
 
-            // timing & gravity
-            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // every X frames (63 at 60 fps)
-            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // every X frames (5 at 60 fps)
-            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;
+            // timing                                                 fps:    60 / 50 / 25 / 20 /  10
+            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;       // ms:     16 / 20 / 40 / 50 / 100
+            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);       // frames:  5 /  4 /  2 /  2 /   1
+            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);      // frames: 10 /  8 /  4 /  3 /   2
+            DEFINE.REPEAT_RATE_DOWN        = msToFrames(35);       // frames:  2 /  2 /  1 /  1 /   1
+            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(35);       // frames:  2 /  2 /  1 /  1 /   1
+            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 63 / 50 / 25 / 20 /  10
+            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  5 /  4 /  2 /  2 /   1
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -1129,9 +1129,9 @@
                 containerId,
                 inputKeys,
                 program: createBareBlocks({
-                    wordSize: 18,
-                    sizeX: 7,
-                    sizeY: 12,
+                    wordSize: 8,
+                    sizeX: 8,
+                    sizeY: 16,
                     targetFps: fpsStartup,
                 }),
             }));
