@@ -70,8 +70,6 @@
             DEFINE.SIZE_X                  = config.sizeX;
             DEFINE.SIZE_Y                  = config.sizeY;
             DEFINE.SIZE_X_M1               = DEFINE.SIZE_X - 1;
-            DEFINE.SIZE_Y_M1               = DEFINE.SIZE_Y - 1;
-            DEFINE.SIZE_Y_M2               = DEFINE.SIZE_Y - 2;
             DEFINE.ROW_FULL                = (1 << DEFINE.SIZE_X) - 1;
             DEFINE.ROW_EMPTY               = 0;
 
@@ -100,7 +98,6 @@
             DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // every X frames (63 at 60 fps)
             DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // every X frames (5 at 60 fps)
             DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;
-            DEFINE.TIME_MS_LOOP_TOO_SLOW   = Math.max(Math.round(DEFINE.TIME_MS_PER_FRAME * 2.5), 40);
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -139,15 +136,11 @@
 
             let timeMsSnapshot = 0;
             let timeMsAcc = 0;
-            let timeMsDiffMin = 0;     // DEBUG: remove it later
-            let timeMsDiffMax = 0;     // DEBUG: remove it later
             let a = 0;                 // accumulator / parameter / return value
             let i = 0;                 // loop counter
             let x = 0;                 // pixel X or temp
             let y = 0;                 // pixel Y or temp
             let flagGameActive = 0;
-            let flagTimeReady = 0;
-            let flagMeasurePass = 0;   // DEBUG: remove it later
             let bX = 0;
             let bY = 0;
             let bR = 0;
@@ -186,7 +179,6 @@
                     - 5 bit     32 ROM rows and max 32 ROM columns
                                 Adjustment needed:
                                     - DEFINE.AUTO_DOWN_DELAY_MAX value needs to stay below 32
-                                    - DEFINE.TIME_MS_LOOP_TOO_SLOW value needs to stay below 32
 
                     - 4 bit     16 ROM rows and max 16 ROM columns
                                 With some code modifications that's the absolute
@@ -513,69 +505,26 @@
                 }
             }
 
-            function processTimeMsBegin() {
+            function processTimeMs() {
                 x = timeMsSnapshot;
                 timeMsSnapshot = $timeMs[0];
 
-                if (!flagTimeReady) {
-                    flagTimeReady = 1;
-                    flagMeasurePass = 0;
-                    timeMsAcc = 0;
-                    timeMsDiffMin = DEFINE.WORD_MAX_VALUE;
-                    timeMsDiffMax = 0;
-                    return;
-                }
-
                 // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
                 y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-
-                if (flagMeasurePass) {
-                    if (y < timeMsDiffMin) {
-                        timeMsDiffMin = y;
-                    }
-
-                    if (y > timeMsDiffMax) {
-                        timeMsDiffMax = y;
-                    }
-
-                    flagMeasurePass = 0;
-                }
-
                 timeMsAcc += y;
-
-                if (flagGameActive && timeMsAcc >= DEFINE.TIME_MS_PER_FRAME) {
-                    flagMeasurePass = 1;
-                }
-            }
-
-            function processTimeMsEnd() {
-                if (timeMsDiffMax > DEFINE.TIME_MS_LOOP_TOO_SLOW) {
-                    console.log(timeMsDiffMin, timeMsDiffMax);
-                    a = DEFINE.ROW_FULL;
-                    displayFill();
-                    // $display[DEFINE.SIZE_Y_M2] = timeMsDiffMin;
-                    // $display[DEFINE.SIZE_Y_M1] = timeMsDiffMax;
-
-                    flagGameActive = 0;
-                    flagTimeReady = 0;
-                    return;
-                }
-
-                // if (flagGameActive && (timeMsDiffMin <= timeMsDiffMax)) {
-                //     $display[DEFINE.SIZE_Y_M2] = timeMsDiffMin;
-                //     $display[DEFINE.SIZE_Y_M1] = timeMsDiffMax;
-                // }
             }
 
             function $setup() {
                 bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
-                flagTimeReady = 0;
                 keyRaw = 0;
                 triggerKeyNewGame();
+
+                timeMsSnapshot = $timeMs[0];
+                timeMsAcc = 0;
             }
 
             function $loop() {
-                processTimeMsBegin();
+                processTimeMs();
                 processRandomizer();
 
                 while (timeMsAcc >= DEFINE.TIME_MS_PER_FRAME) {
@@ -585,8 +534,6 @@
 
                     timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
                 }
-
-                processTimeMsEnd();
             }
 
             // ---------------------------------------------------------------------------------------------------------
@@ -594,6 +541,7 @@
             return {
                 sizeX: DEFINE.SIZE_X,
                 sizeY: DEFINE.SIZE_Y,
+                targetFps: config.targetFps,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
                 io: {
                     timeMs: $timeMs,
@@ -848,9 +796,11 @@
                 this.registerEvents();
 
                 if (this.program.targetFps < 55) {
+                    console.log('setInterval');
                     this.step(performance.now());
                     setInterval(() => this.step(performance.now()), 1000 / this.program.targetFps);
                 } else {
+                    console.log('requestAnimationFrame');
                     requestAnimationFrame(this.animationFrame);
                 }
             }
@@ -1154,7 +1104,7 @@
             const startupEl = document.getElementById('fps-startup');
             const nowEl = document.getElementById('fps-now');
 
-            const fpsOverride = 20;  // set to null to use monitor refresh rate
+            const fpsOverride = null;  // set to null to use monitor refresh rate
             const fpsStartup = fpsOverride ?? await detectStartupFps();
 
             if (startupEl) {
@@ -1173,7 +1123,7 @@
                 containerId,
                 inputKeys,
                 program: createBareBlocks({
-                    wordSize: 8,
+                    wordSize: 18,
                     sizeX: 7,
                     sizeY: 12,
                     targetFps: fpsStartup,
