@@ -11,29 +11,23 @@
         /*
             Bare Blocks Game
 
-                - It can run on CPUs with very small word size like 6-bit or even 5-bit with some adjustments
-                - This Blocks Game was made for educational purposes
-                - The game code (except simulation wrapper) has no JS syntactic sugar
-                - No multiplication or division
-                - No stack variables! Using only global variables makes it easy to port to your homemade CPU
-                - You can easily port this code to any other language (including your own assembly)
+            - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
+            - Unsigned integers only; no multiplication or division in the game logic
+            - No stack variables (globals only) and no JS syntactic sugar in the core
+            - Configurable word size, display dimensions, and target FPS
+            - Built for learning and easy porting to C, microcontrollers, or custom assembly
 
-            If you find the code useful please Star the project
-            on GitHub - this really gives me a kick for making more
-            stuff like that. Thanks in advance! :)
+            If you find this code useful, please star the project on GitHub -
+            it really gives me a kick to build more stuff like this. Thanks! :)
 
             Tags
 
-                - Classic falling-blocks puzzle game
-                - Brick game
-                - 8x16 LED matrix
-                - Falling blocks
-                - Bare Blocks
-
+            - Bare Blocks / Falling-blocks puzzle game / Brick game
+            - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
+            - LED matrix / Minimalist game engine
 
             https://github.com/robertrypula/bare-blocks
             (c) Robert Rypuła 2022 - 2026
-
         */
 
         function createBareBlocks(config = {}) {
@@ -119,31 +113,30 @@
             // console.log(DEFINE);   // print computed defines
 
             // ---------------------------------------------------------------------------------------------------------
-            // variables - stored in RAM or custom CPU registers address space
-            // '$' prefix = hardware I/O registers (keypad, display, timeMs)
-            // all variables are unsigned int
+            // variables - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
+            // '$' prefix = memory-mapped I/O (arrays pass by reference in JS)
+            // footprint: 17 state words + SIZE_Y display rows + keypad/timeMs registers
 
             let $keypad = [0];
-            let $display = [ // default 16-row layout; SimulationWrapper.ensureIODimensions() resizes it to match SIZE_Y
-                0b00000000,  // row #0
-                0b00000000,  // row #1
-                0b00000000,  // row #2
-                0b00000000,  // row #3
-                0b00000000,  // row #4
-                0b00000000,  // row #5
-                0b00000000,  // row #6
-                0b00000000,  // row #7
-                0b00000000,  // row #8
-                0b00000000,  // row #9
-                0b00000000,  // row #10
-                0b00000000,  // row #11
-                0b00000000,  // row #12
-                0b00000000,  // row #13
-                0b00000000,  // row #14
-                0b00000000,  // row #15
+            let $display = [  // default 16 rows; resized by SimulationWrapper when length !== SIZE_Y
+                0b00000000,   // row #0
+                0b00000000,   // row #1
+                0b00000000,   // row #2
+                0b00000000,   // row #3
+                0b00000000,   // row #4
+                0b00000000,   // row #5
+                0b00000000,   // row #6
+                0b00000000,   // row #7
+                0b00000000,   // row #8
+                0b00000000,   // row #9
+                0b00000000,   // row #10
+                0b00000000,   // row #11
+                0b00000000,   // row #12
+                0b00000000,   // row #13
+                0b00000000,   // row #14
+                0b00000000,   // row #15
             ];
             let $timeMs = [0];
-
             let timeMsSnapshot = 0;
             let timeMsAcc = 0;
             let a = 0;                 // accumulator / parameter / return value
@@ -163,39 +156,35 @@
             let autoDownDelay = 0;
 
             // ---------------------------------------------------------------------------------------------------------
-            // constants - stored in data ROM
+            // constants - stored in data ROM (6-bit unpacked 28x4 layout, each 4-bit entry = 0bXXYY)
 
             /*
-                Word size vs ROM organization analysis:
+                Word size vs ROM organization:
 
-                    - 16 bit+   You can compress 4 rotation rows in TWO BYTES
-                                to save memory (4 * 4 bit = 16 bit).
-                                Adjustment needed:
-                                    - bGetXY
+                - 16 bit+   You can pack 4 entries into one 16-bit word (28 words total)
+                            and unpack them in bGetXY().
 
-                    - 8 bit+    You can compress 2 rotation rows in ONE BYTE
-                                to save memory (2 * 4 bit = 8 bit).
-                                Adjustment needed:
-                                    - bGetXY
+                - 8 bit+    You can pack 2 entries into one byte (56 bytes total)
+                            and unpack them in bGetXY().
 
-                    - < 8 bit   No compression possible anymore. Dedicated memory
-                                location is needed for each rotation row.
+                - < 8 bit   No packing - each 4-bit entry takes its own word (112 words).
 
-                    - 7 bit     It's the lowest you can get (2^7 = 128) to directly map
-                                all ROM values (7 * 4 * 4 = 112)
+                - 7 bit     Lowest width (2^7 = 128) to address all 112 entries with one pointer.
 
-                    - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
+              +-------------------------------------------------------------------------------------+
+              | - 6 bit     Up to 64x64 ROM, so two pointers are needed (row 0..27, rotation 0..3). |
+              |             >>> Used in ROM_B below <<<                                             |
+              +-------------------------------------------------------------------------------------+
 
-                    - 5 bit     32 ROM rows and max 32 ROM columns
-                                Adjustment needed:
-                                    - lower AUTO_DOWN_DELAY_MAX below 32 or use a coarser $timeMs tick
+                Not supported by this code, but still possible:
 
-                    - 4 bit     16 ROM rows and max 16 ROM columns
-                                With some code modifications that's the absolute
-                                lowest we can get. Each register and ALU can process
-                                numbers in range from -8 to 7 or from 0 to 15.
-                                Unfortunately we cannot use 'I' shape anymore because
-                                it will clear the line on rotation where it's horizontal.
+                - 5 bit     Up to 32x32 ROM, so ROM_B (28x4) still fits as-is.
+                            Needs sizeX <= 5 and either lower AUTO_DOWN_DELAY_MAX or a coarser $timeMs tick.
+
+                - 4 bit     Up to 16x16 ROM (0..15) - the absolute minimum.
+                            ROM_B has to be split by shape, pixel, and rotation, and unfortunately we
+                            cannot use the 'I' shape anymore because on a 4-wide display it clears
+                            the line whenever it rotates horizontal.
             */
             const ROM_B = [
                 // 0: 'I' shape                         0123             0123             0123             0123
@@ -247,14 +236,14 @@
             // '$' prefix = entry points ($setup, $loop)
 
             function pixelSet() {
-                a = DEFINE.SIZE_X_M1 - x;
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
                 a = 1 << a;
                 a = a | $display[y];
                 $display[y] = a;
             }
 
             function pixelClear() {
-                a = DEFINE.SIZE_X_M1 - x;
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
                 a = 1 << a;
                 a = ~a;
                 a = a & $display[y];
@@ -262,13 +251,13 @@
             }
 
             function pixelRead() {
-                // 'x < 0 || y < 0' check is not needed because x and y have '& DEFINE.WORD_MAX_VALUE' at bGetXY()
+                // no '< 0' check needed - unsigned wraparound in bGetXY() maps negatives to high values
                 if (x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y) {
                     a = 1;
                     return;
                 }
 
-                a = DEFINE.SIZE_X_M1 - x;
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
                 a = 1 << a;
                 a = a & $display[y];
             }
@@ -344,7 +333,7 @@
                 bY = DEFINE.B_NEW_Y;
                 bR = DEFINE.B_NEW_R;
                 bS = bRandomShape;
-                timerKeyRepeat = DEFINE.REPEAT_OFF;  // stops key repeat on spawn (e.g. prevents fast-dropping while holding DOWN)
+                timerKeyRepeat = DEFINE.REPEAT_OFF;  // stops key repeat on spawn (like fast-dropping on DOWN)
             }
 
             function actionNewGame() {
@@ -518,9 +507,9 @@
                 x = timeMsSnapshot;
                 timeMsSnapshot = $timeMs[0];
 
-                // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
-                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
+                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
             }
 
             function $setup() {
@@ -566,6 +555,8 @@
     </script>
     
     <script>
+        'use strict';
+    
         class SimulationWrapper {
             containerElement;
             outputElement;
@@ -620,7 +611,8 @@
                     for (let x = 0; x < this.program.sizeX; x++) {
                         const mask = 1 << (this.program.sizeX - 1 - x);
                         if (changed & mask) {
-                            this.outputPixelElements[y * this.program.sizeX + x].classList.toggle('active', Boolean(row & mask));
+                            const pixel = this.outputPixelElements[y * this.program.sizeX + x];
+                            pixel.classList.toggle('active', Boolean(row & mask));
                         }
                     }
                 }
@@ -1043,6 +1035,8 @@
     </style>
     
     <script>
+        'use strict';
+
         const COMMON_FPS = [30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 500, 540, 750, 1000];
 
         function snapFps(rawFps) {
@@ -1054,7 +1048,7 @@
             return Math.abs(rawFps - closest) <= tolerance ? closest : Math.round(rawFps);
         }
 
-        function detectStartupFps(sampleFrames = 50) {
+        function detectStartupFps(sampleFrames = 60, fallbackFps = 60) {
             return new Promise((resolve) => {
                 const probe = document.createElement('div');
                 probe.className = 'fps-probe';
@@ -1065,24 +1059,36 @@
                 document.body.append(probe);
 
                 const deltas = [];
+                const maxSkipped = 10;
+                let skipped = 0;
                 let prevTime = null;
 
                 function step(now) {
                     if (prevTime !== null) {
                         const dt = now - prevTime;
+
                         if (dt > 0.4 && dt < 200) {
                             deltas.push(dt);
+                        } else {
+                            skipped++;
                         }
                     }
+
                     prevTime = now;
                     fill.style.transform = `scaleX(${Math.min(1, deltas.length / sampleFrames)})`;
 
-                    if (deltas.length < sampleFrames) {
+                    if (deltas.length < sampleFrames && skipped < maxSkipped) {
                         requestAnimationFrame(step);
                         return;
                     }
 
                     probe.remove();
+
+                    if (deltas.length === 0) {
+                        resolve(fallbackFps);
+                        return;
+                    }
+
                     deltas.sort((a, b) => a - b);
 
                     const medianMs = deltas[Math.floor(deltas.length / 2)];
@@ -1121,8 +1127,10 @@
             requestAnimationFrame(tick);
         }
     </script>
-    
+
     <script>
+        'use strict';
+
         document.addEventListener('DOMContentLoaded', async () => {
             const targetElement = document.getElementById('fps-target');
             const displayElement = document.getElementById('fps-display');
