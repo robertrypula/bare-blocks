@@ -510,7 +510,7 @@
 
                 // on custom made CPU even when timeMsSnapshot overflows the diff will be still OK
                 y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                timeMsAcc += y;
+                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
             }
 
             function $setup() {
@@ -540,7 +540,7 @@
             return {
                 sizeX: DEFINE.SIZE_X,
                 sizeY: DEFINE.SIZE_Y,
-                targetFps: config.targetFps,
+                timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
                 io: {
                     timeMs: $timeMs,
@@ -570,7 +570,9 @@
             containerId;
             inputKeys;
             program;
+            
             maxDeltaMs;
+            maxStepMs;
             lastTime;
             timeOffset;
 
@@ -584,8 +586,9 @@
                 this.containerId = config.containerId;
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
-                this.maxDeltaMs = Math.max(250, 3 * (1000 / this.program.targetFps));
-
+                
+                this.maxDeltaMs = 250;
+                this.maxStepMs = Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
                 this.lastTime = null;
                 this.timeOffset = 0;
 
@@ -769,15 +772,27 @@
                     this.callSetup(time);
                     this.callLoop(time);
                 } else {
-                    const delta = time - this.lastTime;
+                    const prevTime = this.lastTime;
+                    const delta = time - prevTime;
+
+                    if (delta <= 0) {
+                        return;
+                    }
+
                     this.lastTime = time;
 
-                    if (delta > this.maxDeltaMs) {
+                    if (delta > this.maxDeltaMs || document.visibilityState === 'hidden') {
                         this.timeOffset += delta;
                         return;
                     }
 
-                    this.callLoop(time - this.timeOffset);
+                    const targetTime = time - this.timeOffset;
+                    let simTime = prevTime - this.timeOffset;
+
+                    while (simTime < targetTime) {
+                        simTime = Math.min(simTime + this.maxStepMs, targetTime);
+                        this.callLoop(simTime);
+                    }
                 }
 
                 this.renderOutput();
@@ -1103,7 +1118,7 @@
             const startupEl = document.getElementById('fps-startup');
             const nowEl = document.getElementById('fps-now');
 
-            const fpsOverride = null;  // set to null to use monitor refresh rate
+            const fpsOverride = 500;  // set to null to use monitor refresh rate
             const fpsStartup = fpsOverride ?? await detectStartupFps();
 
             if (startupEl) {
@@ -1122,9 +1137,9 @@
                 containerId,
                 inputKeys,
                 program: createBareBlocks({
-                    wordSize: 8,
-                    sizeX: 8,
-                    sizeY: 16,
+                    wordSize: 10,
+                    sizeX: 6,
+                    sizeY: 12,
                     targetFps: fpsStartup,
                 }),
             }));
