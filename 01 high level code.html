@@ -61,7 +61,7 @@
             //  5 bit   |   31  | none at 1 ms tick
 
             // ---------------------------------------------------------------------------------------------------------
-            // defines - compute, find and replace in the code before porting into your own programming language
+            // defines - compute, find and replace in the code before porting to your own programming language
 
             const DEFINE = {};
 
@@ -77,7 +77,7 @@
             DEFINE.ROW_EMPTY               = 0;
 
             // block
-            DEFINE.B_SHAPES_STRIDE         = 4;
+            DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixels) per shape
             DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_RANDOM_SHAPE_INIT     = 0 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
@@ -93,14 +93,14 @@
             DEFINE.KEYPAD_BITS             = 5;
             DEFINE.REPEAT_OFF              = DEFINE.WORD_MAX_VALUE;
 
-            // timing                                                 fps:    60 / 50 / 25 / 20 /  10
-            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;       // ms:     16 / 20 / 40 / 50 / 100
-            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);       // frames:  5 /  4 /  2 /  2 /   1
-            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);      // frames: 10 /  8 /  4 /  3 /   2
-            DEFINE.REPEAT_RATE_DOWN        = msToFrames(35);       // frames:  2 /  2 /  1 /  1 /   1
-            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(35);       // frames:  2 /  2 /  1 /  1 /   1
-            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 63 / 50 / 25 / 20 /  10
-            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  5 /  4 /  2 /  2 /   1
+            // timing                                           fps examples: 120  100  60  50  25  20   10    5     1
+            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;       // ms:       8   10  16  20  40  50  100  200  1000
+            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
+            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);      // frames:  20   16  10   8   4   3    2    1     1
+            DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);       // frames:   4    3   2   2   1   1    1    1     1
+            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(48);       // frames:   6    5   3   2   1   1    1    1     1
+            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 125  100  63  50  25  20   10    5     1
+            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -110,7 +110,7 @@
 
             Object.freeze(DEFINE);
             
-            // console.log(DEFINE);   // print computed defines
+            // console.log(DEFINE);  // print computed defines
 
             // ---------------------------------------------------------------------------------------------------------
             // variables - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
@@ -1164,8 +1164,8 @@
                 ],
                 program: createBareBlocks({
                     wordSize: 10,
-                    sizeX: 6,
-                    sizeY: 12,
+                    sizeX: 10,
+                    sizeY: 20,
                     targetFps,
                 }),
             }));
