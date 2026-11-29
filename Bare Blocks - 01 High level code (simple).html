@@ -8,27 +8,25 @@
     <script>
         'use strict';
 
-        /*
-            Bare Blocks Game
-
-            - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
-            - Unsigned integers only; no multiplication or division in the game logic
-            - No stack variables (globals only) and no JS syntactic sugar in the core
-            - Configurable word size, display dimensions, and target FPS
-            - Built for learning and easy porting to C, microcontrollers, or custom assembly
-
-            If you find this code useful, please star the project on GitHub -
-            it really gives me a kick to build more stuff like this. Thanks! :)
-
-            Tags
-
-            - Bare Blocks / Falling-blocks puzzle game / Brick game
-            - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
-            - LED matrix / Minimalist game engine
-
-            https://github.com/robertrypula/bare-blocks
-            (c) Robert Rypuła 2022 - 2026
-        */
+        // Bare Blocks Game
+        //
+        // - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
+        // - Unsigned integers only; no multiplication or division in the game logic
+        // - No stack variables (globals only) and no JS syntactic sugar in the core
+        // - Configurable word size, display dimensions, and target FPS
+        // - Built for learning and easy porting to C, microcontrollers, or custom assembly
+        //
+        // If you find this code useful, please star the project on GitHub -
+        // it really gives me a kick to build more stuff like this. Thanks! :)
+        //
+        // Tags
+        //
+        // - Bare Blocks / Falling-blocks puzzle game / Brick game
+        // - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
+        // - LED matrix / Minimalist game engine
+        //
+        // https://github.com/robertrypula/bare-blocks
+        // (c) Robert Rypuła 2022 - 2026
 
         function createBareBlocks(config = {}) {
             config = { ...config };
@@ -60,8 +58,9 @@
             //  6 bit   |   63  | 16 ..   62 fps  (20..60 safe)
             //  5 bit   |   31  | none at 1 ms tick
 
-            // ---------------------------------------------------------------------------------------------------------
-            // defines - compute, find and replace in the code before porting to your own programming language
+            // =========================================================================================================
+            // DEFINES - compute, find and replace in the code before porting to your own programming language
+            // =========================================================================================================
 
             const DEFINE = {};
 
@@ -113,8 +112,10 @@
 
             // console.log(DEFINE);  // print computed defines
 
-            // ---------------------------------------------------------------------------------------------------------
-            // variables - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
+            // =========================================================================================================
+            // VARIABLES - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
+            // =========================================================================================================
+            //
             // '$' prefix = memory-mapped I/O (arrays pass by reference in JS)
             // footprint: 17 state words + SIZE_Y display rows + keypad/timeMs registers
 
@@ -156,37 +157,32 @@
             let timerAutoDown = 0;
             let autoDownDelay = 0;
 
-            // ---------------------------------------------------------------------------------------------------------
-            // constants - stored in data ROM (6-bit unpacked 28x4 layout, each 4-bit entry = 0bXXYY)
+            // =========================================================================================================
+            // CONSTANTS - stored in data ROM (6-bit unpacked 28x4 layout, each 4-bit entry = 0bXXYY)
+            // =========================================================================================================
+            //
+            // Word size vs ROM organization:
+            //
+            //   - 16 bit+   You can pack 4 entries into one 16-bit word (28 words total)
+            //               and unpack them in bGetXY().
+            //
+            //   - 8 bit+    You can pack 2 entries into one byte (56 bytes total)
+            //               and unpack them in bGetXY().
+            //
+            //   - < 8 bit   No packing - each 4-bit entry takes its own word (112 words).
+            //
+            //   - 7 bit     Lowest width (2^7 = 128) to address all 112 entries with one pointer.
+            //
+            // +-------------------------------------------------------------------------------------+
+            // | - 6 bit     Up to 64x64 ROM, so two pointers are needed (row 0..27, rotation 0..3). |
+            // |             >>> Used in ROM_B below <<<                                             |
+            // +-------------------------------------------------------------------------------------+
+            //
+            // Not supported by this code, but still possible:
+            //
+            //   - 5 bit     Up to 32x32 ROM, so ROM_B (28x4) still fits as-is.
+            //               Needs sizeX <= 5 and either lower AUTO_DOWN_DELAY_MAX or a coarser $timeMs tick.
 
-            /*
-                Word size vs ROM organization:
-
-                - 16 bit+   You can pack 4 entries into one 16-bit word (28 words total)
-                            and unpack them in bGetXY().
-
-                - 8 bit+    You can pack 2 entries into one byte (56 bytes total)
-                            and unpack them in bGetXY().
-
-                - < 8 bit   No packing - each 4-bit entry takes its own word (112 words).
-
-                - 7 bit     Lowest width (2^7 = 128) to address all 112 entries with one pointer.
-
-              +-------------------------------------------------------------------------------------+
-              | - 6 bit     Up to 64x64 ROM, so two pointers are needed (row 0..27, rotation 0..3). |
-              |             >>> Used in ROM_B below <<<                                             |
-              +-------------------------------------------------------------------------------------+
-
-                Not supported by this code, but still possible:
-
-                - 5 bit     Up to 32x32 ROM, so ROM_B (28x4) still fits as-is.
-                            Needs sizeX <= 5 and either lower AUTO_DOWN_DELAY_MAX or a coarser $timeMs tick.
-
-                - 4 bit     Up to 16x16 ROM (0..15) - the absolute minimum.
-                            ROM_B has to be split by shape, pixel, and rotation, and unfortunately we
-                            cannot use the 'I' shape anymore because on a 4-wide display it clears
-                            the line whenever it rotates horizontal.
-            */
             const ROM_B = [
                 // 0: 'I' shape                          0123             0123             0123             0123
                 [0b0001, 0b1000, 0b0010, 0b0100],  //  0 .... (0,1)  |  0 ..#. (2,0)  |  0 .... (0,2)  |  0 .#.. (1,0)
@@ -231,8 +227,10 @@
                 [0b1001, 0b0110, 0b1010, 0b0010],  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
             ];
 
-            // ---------------------------------------------------------------------------------------------------------
-            // program - stored in program ROM
+            // =========================================================================================================
+            // CODE - stored in program ROM
+            // =========================================================================================================
+            //
             // '$' prefix = entry points ($setup, $loop)
 
             function pixelSet() {
@@ -440,7 +438,7 @@
                 for (i = 1; i <= DEFINE.KEYPAD_BITS; i++) {
                     if (a & 1) {
                         keyRaw = i;
-                        break;            // least significant bit wins - for example DOWN key before arrows
+                        break;  // least significant bit wins - for example DOWN key before arrows
                     }
 
                     a = a >> 1;
@@ -458,7 +456,7 @@
             }
 
             function processKeypad() {
-                x = keyRaw;       // x stores previous keyRaw just for the condition
+                x = keyRaw;  // x stores previous keyRaw just for the condition
                 updateKeyRaw();
 
                 if (x === keyRaw) {
@@ -538,7 +536,7 @@
                 }
             }
 
-            // ---------------------------------------------------------------------------------------------------------
+            // =========================================================================================================
 
             return {
                 sizeX: DEFINE.SIZE_X,
