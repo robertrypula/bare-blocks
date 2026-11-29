@@ -56,6 +56,15 @@
 
             const timeMsPerFrame = Math.floor(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
+            
+            // wordSize | max   | targetFps range
+            // ---------+-------+------------------------------
+            // 10 bit+  | 1023+ |  1 .. 1000 fps
+            //  9 bit   |  511  |  2 ..  500 fps
+            //  8 bit   |  255  |  4 ..  250 fps
+            //  7 bit   |  127  |  8 ..  125 fps
+            //  6 bit   |   63  | 16 ..   62 fps  (20..60 safe)
+            //  5 bit   |   31  | none at 1 ms tick
 
             // ---------------------------------------------------------------------------------------------------------
             // defines - compute, find and replace in the code before porting into your own programming language
@@ -107,14 +116,15 @@
 
             Object.freeze(DEFINE);
             
-            console.log(DEFINE);
+            // console.log(DEFINE);   // print computed defines
 
             // ---------------------------------------------------------------------------------------------------------
             // variables - stored in RAM or custom CPU registers address space
             // '$' prefix = hardware I/O registers (keypad, display, timeMs)
+            // all variables are unsigned int
 
             let $keypad = [0];
-            let $display = [
+            let $display = [ // default 16-row layout; SimulationWrapper.ensureIODimensions() resizes it to match SIZE_Y
                 0b00000000,  // row #0
                 0b00000000,  // row #1
                 0b00000000,  // row #2
@@ -178,7 +188,7 @@
 
                     - 5 bit     32 ROM rows and max 32 ROM columns
                                 Adjustment needed:
-                                    - DEFINE.AUTO_DOWN_DELAY_MAX value needs to stay below 32
+                                    - lower AUTO_DOWN_DELAY_MAX below 32 or use a coarser $timeMs tick
 
                     - 4 bit     16 ROM rows and max 16 ROM columns
                                 With some code modifications that's the absolute
@@ -252,8 +262,8 @@
             }
 
             function pixelRead() {
-                // with uint it's just: x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y
-                if (x < 0 || y < 0 || x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y) {
+                // 'x < 0 || y < 0' check is not needed because x and y have '& DEFINE.WORD_MAX_VALUE' at bGetXY()
+                if (x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y) {
                     a = 1;
                     return;
                 }
@@ -300,8 +310,8 @@
                 a = ROM_B[a][bR];
                 x = a >> 2;
                 y = a & 0x3;
-                x = bX + x;
-                y = bY + y;
+                x = (bX + x) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                y = (bY + y) & DEFINE.WORD_MAX_VALUE; // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
             }
 
             function bDraw() {
@@ -1035,14 +1045,6 @@
     <script>
         const COMMON_FPS = [30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 500, 540, 750, 1000];
 
-        const inputKeys = [
-            { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  }, // DEFINE.KEY_LEFT = 2
-            { code: 'ArrowUp',    label: 'R',      bit: 3              }, // DEFINE.KEY_ROTATE = 4
-            { code: 'Space',      label: 'NEW',    bit: 4              }, // DEFINE.KEY_NEW_GAME = 5
-            { code: 'ArrowDown',  label: '\u25BC', bit: 0              }, // DEFINE.KEY_DOWN = 1
-            { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 }, // DEFINE.KEY_RIGHT = 3
-        ];
-
         function snapFps(rawFps) {
             const closest = COMMON_FPS.reduce((best, rate) => (
                 Math.abs(rawFps - rate) < Math.abs(rawFps - best) ? rate : best
@@ -1082,8 +1084,13 @@
 
                     probe.remove();
                     deltas.sort((a, b) => a - b);
+
                     const medianMs = deltas[Math.floor(deltas.length / 2)];
-                    resolve(snapFps(1000 / medianMs));
+                    const rawFps = 1000 / medianMs;
+                    const snappedFps = snapFps(rawFps);
+                    const clampedFps = Math.min(1000, Math.max(1, snappedFps));
+
+                    resolve(clampedFps);
                 }
 
                 requestAnimationFrame(step);
@@ -1113,20 +1120,23 @@
 
             requestAnimationFrame(tick);
         }
-
+    </script>
+    
+    <script>
         document.addEventListener('DOMContentLoaded', async () => {
-            const startupEl = document.getElementById('fps-startup');
-            const nowEl = document.getElementById('fps-now');
+            const targetElement = document.getElementById('fps-target');
+            const displayElement = document.getElementById('fps-display');
 
-            const fpsOverride = 500;  // set to null to use monitor refresh rate
-            const fpsStartup = fpsOverride ?? await detectStartupFps();
+            const fpsOverride = null;  // set to null to use monitor refresh rate
+            const targetFps = fpsOverride ?? await detectStartupFps();
 
-            if (startupEl) {
-                startupEl.textContent = fpsStartup;
+            if (targetElement) {
+                targetElement.textContent = targetFps;
             }
-            if (nowEl) {
+
+            if (displayElement) {
                 watchFps((fps) => {
-                    nowEl.textContent = fps;
+                    displayElement.textContent = fps;
                 });
             }
 
@@ -1135,12 +1145,18 @@
                 // 'simulation-wrapper-2',
             ].map((containerId) => new SimulationWrapper({
                 containerId,
-                inputKeys,
+                inputKeys: [
+                    { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  }, // DEFINE.KEY_LEFT = 2
+                    { code: 'ArrowUp',    label: 'R',      bit: 3              }, // DEFINE.KEY_ROTATE = 4
+                    { code: 'Space',      label: 'NEW',    bit: 4              }, // DEFINE.KEY_NEW_GAME = 5
+                    { code: 'ArrowDown',  label: '\u25BC', bit: 0              }, // DEFINE.KEY_DOWN = 1
+                    { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 }, // DEFINE.KEY_RIGHT = 3
+                ],
                 program: createBareBlocks({
                     wordSize: 10,
                     sizeX: 6,
                     sizeY: 12,
-                    targetFps: fpsStartup,
+                    targetFps,
                 }),
             }));
 
@@ -1157,11 +1173,11 @@
 
     <footer>
         <div>
-            Use Arrows &amp; Space 
-            | 
-            Startup: <span id="fps-startup">--</span> fps 
-            | 
-            Now: <span id="fps-now">--</span> fps
+            Use Arrows &amp; Space
+            |
+            Target: <span id="fps-target">--</span> fps
+            |
+            Display: <span id="fps-display">--</span> fps
         </div>
 
         <div>
