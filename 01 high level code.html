@@ -790,25 +790,18 @@
 
             run() {
                 this.containerElement = document.getElementById(this.containerId);
-                
+
                 if (!this.containerElement) {
                     return;
                 }
-            
+
                 this.ensureIODimensions();
                 this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
 
-                if (this.program.targetFps < 55) {
-                    console.log('setInterval');
-                    this.step(performance.now());
-                    setInterval(() => this.step(performance.now()), 1000 / this.program.targetFps);
-                } else {
-                    console.log('requestAnimationFrame');
-                    requestAnimationFrame(this.animationFrame);
-                }
+                requestAnimationFrame(this.animationFrame);
             }
         }
     </script>
