@@ -143,7 +143,7 @@
             let i = 0;                 // loop counter
             let x = 0;                 // pixel X or temp
             let y = 0;                 // pixel Y or temp
-            let flagGameActive = 0;
+            let flagGameOver = 0;
             let bX = 0;
             let bY = 0;
             let bR = 0;
@@ -344,7 +344,7 @@
 
                 autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
                 timerAutoDown = autoDownDelay;
-                flagGameActive = 1;
+                flagGameOver = 0;
             }
 
             function actionLeft() {
@@ -387,7 +387,7 @@
                     bIsColliding();
 
                     if (a) {
-                        flagGameActive = 0;
+                        flagGameOver = 1;
                     }
                 }
             }
@@ -402,21 +402,23 @@
                     return;
                 }
 
-                if (flagGameActive) {
-                    bErase();
-
-                    if (key === DEFINE.KEY_LEFT) {
-                        actionLeft();
-                    } else if (key === DEFINE.KEY_RIGHT) {
-                        actionRight();
-                    } else if (key === DEFINE.KEY_ROTATE) {
-                        actionRotate();
-                    } else if (key === DEFINE.KEY_DOWN) {
-                        actionDown();
-                    }
-
-                    bDraw();
+                if (flagGameOver) {
+                    return;
                 }
+
+                bErase();
+
+                if (key === DEFINE.KEY_LEFT) {
+                    actionLeft();
+                } else if (key === DEFINE.KEY_RIGHT) {
+                    actionRight();
+                } else if (key === DEFINE.KEY_ROTATE) {
+                    actionRotate();
+                } else if (key === DEFINE.KEY_DOWN) {
+                    actionDown();
+                }
+
+                bDraw();
             }
 
             function triggerKeyNewGame() {
@@ -479,7 +481,7 @@
             }
 
             function processAutoDown() {
-                if (!flagGameActive) {
+                if (flagGameOver) {
                     return;
                 }
 
