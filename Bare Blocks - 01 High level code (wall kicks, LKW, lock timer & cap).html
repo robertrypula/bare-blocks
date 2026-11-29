@@ -116,11 +116,11 @@
             // VARIABLES - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
             // =========================================================================================================
             //
-            // '$' prefix = memory-mapped I/O (arrays pass by reference in JS)
+            // '$' prefix = memory-mapped I/O
             // footprint: 17 state words + SIZE_Y display rows + keypad/timeMs registers
 
-            let $keypad = [0];
-            let $display = [  // default 16 rows; resized by SimulationWrapper when length !== SIZE_Y
+            let $keypad = 0;
+            let $display = [  // default 16 rows; resized below when length !== SIZE_Y
                 0b00000000,   // row #0
                 0b00000000,   // row #1
                 0b00000000,   // row #2
@@ -138,7 +138,7 @@
                 0b00000000,   // row #14
                 0b00000000,   // row #15
             ];
-            let $timeMs = [0];
+            let $timeMs = 0;
             let timeMsSnapshot = 0;
             let timeMsAcc = 0;
             let a = 0;                 // accumulator / parameter / return value
@@ -432,7 +432,7 @@
             }
 
             function updateKeyRaw() {
-                a = $keypad[0];
+                a = $keypad;
                 keyRaw = 0;
 
                 for (i = 1; i <= DEFINE.KEYPAD_BITS; i++) {
@@ -507,7 +507,7 @@
 
             function processTimeMs() {
                 x = timeMsSnapshot;
-                timeMsSnapshot = $timeMs[0];
+                timeMsSnapshot = $timeMs;
 
                 // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
                 y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
@@ -519,7 +519,7 @@
                 keyRaw = 0;
                 triggerKeyNewGame();
 
-                timeMsSnapshot = $timeMs[0];
+                timeMsSnapshot = $timeMs;
                 timeMsAcc = 0;
             }
 
@@ -537,6 +537,19 @@
             }
 
             // =========================================================================================================
+            // JS ADAPTER - bridges JS callers (SimulationWrapper, tests) to the bare-metal core above
+            // =========================================================================================================
+
+            $display.length = DEFINE.SIZE_Y;
+            $display.fill(DEFINE.ROW_EMPTY);
+
+            const maskWord = (name, value) => {
+                if (!Number.isInteger(value)) {
+                    throw new TypeError(`${name} (${value}) must be an integer`);
+                }
+
+                return value & DEFINE.WORD_MAX_VALUE;
+            };
 
             return {
                 sizeX: DEFINE.SIZE_X,
@@ -544,13 +557,27 @@
                 timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
                 io: {
-                    timeMs: $timeMs,
-                    keypad: $keypad,
-                    display: $display,
+                    getKeypad: () => $keypad,
+                    setKeypad: (value) => {
+                        $keypad = maskWord('keypad', value);
+                    },
+                    getDisplay: (row) => {
+                        if (!Number.isInteger(row) || row < 0 || row >= DEFINE.SIZE_Y) {
+                            throw new RangeError(`row (${row}) must be an integer between 0 and ${DEFINE.SIZE_Y - 1}`);
+                        }
+
+                        return $display[row];
+                    },
                 },
                 entry: {
-                    setup: $setup,
-                    loop: $loop,
+                    setup: (timeMs) => {
+                        $timeMs = maskWord('timeMs', timeMs);
+                        $setup();
+                    },
+                    loop: (timeMs) => {
+                        $timeMs = maskWord('timeMs', timeMs);
+                        $loop();
+                    },
                 },
             };
         }
@@ -600,7 +627,7 @@
 
             renderOutput() {
                 for (let y = 0; y < this.program.sizeY; y++) {
-                    const row = this.program.io.display[y];
+                    const row = this.program.io.getDisplay(y);
                     const prev = this.lastDisplay[y];
 
                     if (row === prev) {
@@ -621,7 +648,7 @@
             }
 
             renderInput() {
-                const keypad = this.program.io.keypad[0];
+                const keypad = this.program.io.getKeypad();
 
                 if (keypad === this.lastKeypad) {
                     return;
@@ -682,22 +709,6 @@
                 });
             }
 
-            resizeArray(arr, targetLength) {
-                if (arr.length !== targetLength) {
-                    arr.length = 0;
-
-                    for (let i = 0; i < targetLength; i++) {
-                        arr.push(0);
-                    }
-                }
-            }
-
-            ensureIODimensions() {
-                this.resizeArray(this.program.io.display, this.program.sizeY);
-                this.resizeArray(this.program.io.keypad, 1);
-                this.resizeArray(this.program.io.timeMs, 1);
-            }
-
             bitSet(value, position) {
                 return (1 << position) | value;
             }
@@ -721,16 +732,19 @@
                     return;
                 }
 
-                this.program.io.keypad[0] = isUp
-                    ? this.bitClear(this.program.io.keypad[0], keyDefinition.bit)
-                    : this.bitSet(this.program.io.keypad[0], keyDefinition.bit);
+                const keypad = this.program.io.getKeypad();
+                this.program.io.setKeypad(
+                    isUp
+                        ? this.bitClear(keypad, keyDefinition.bit)
+                        : this.bitSet(keypad, keyDefinition.bit)
+                );
 
                 this.renderInput();
             }
 
             registerEvents() {
                 const clearKeypad = () => {
-                    this.program.io.keypad[0] = 0;
+                    this.program.io.setKeypad(0);
                     this.renderInput();
                 };
 
@@ -761,13 +775,11 @@
             }
 
             callSetup(time) {
-                this.program.io.timeMs[0] = Math.round(time) & this.program.wordMaxValue;
-                this.program.entry.setup();
+                this.program.entry.setup(Math.round(time));
             }
 
             callLoop(time) {
-                this.program.io.timeMs[0] = Math.round(time) & this.program.wordMaxValue;
-                this.program.entry.loop();
+                this.program.entry.loop(Math.round(time));
             }
 
             step(time) {
@@ -814,7 +826,6 @@
                     return;
                 }
 
-                this.ensureIODimensions();
                 this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
