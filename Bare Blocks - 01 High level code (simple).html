@@ -567,14 +567,6 @@
                 }
             }
 
-            function processRandomizer() {
-                bRandomShape += DEFINE.B_SHAPES_STRIDE;
-
-                if (bRandomShape >= DEFINE.B_SHAPES_SCALED) {
-                    bRandomShape -= DEFINE.B_SHAPES_SCALED;
-                }
-            }
-
             function processTimeMs() {
                 x = timeMsSnapshot;
                 timeMsSnapshot = $timeMs;
@@ -582,6 +574,14 @@
                 // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
                 y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
                 timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+            }
+
+            function processRandomizer() {
+                bRandomShape += DEFINE.B_SHAPES_STRIDE;
+
+                if (bRandomShape >= DEFINE.B_SHAPES_SCALED) {
+                    bRandomShape -= DEFINE.B_SHAPES_SCALED;
+                }
             }
 
             function $setup() {
