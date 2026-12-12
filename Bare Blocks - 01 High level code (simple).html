@@ -441,38 +441,6 @@
                 }
             }
 
-            function processKey() {
-                if (!key && !keyDown) {
-                    return;
-                }
-
-                if (key === DEFINE.KEY_NEW_GAME) {
-                    actionNewGame();
-                    return;
-                }
-
-                if (flagGameOver) {
-                    return;
-                }
-
-                bErase();
-
-                if (key === DEFINE.KEY_LEFT) {
-                    actionLeft();
-                } else if (key === DEFINE.KEY_RIGHT) {
-                    actionRight();
-                } else if (key === DEFINE.KEY_ROTATE) {
-                    actionRotate();
-                }
-
-                if (keyDown) {
-                    actionDown();
-                }
-
-                updateFlagGrounded();
-                bDraw();
-            }
-
             function updateKeyRaw() {
                 a = $keypad >> 1;  // skip bit 0 (DOWN)
                 keyRaw = 0;
@@ -553,6 +521,38 @@
                 if (timerAutoDown) {
                     timerAutoDown--;
                 }
+            }
+
+            function processKey() {
+                if (!key && !keyDown) {
+                    return;
+                }
+
+                if (key === DEFINE.KEY_NEW_GAME) {
+                    actionNewGame();
+                    return;
+                }
+
+                if (flagGameOver) {
+                    return;
+                }
+
+                bErase();
+
+                if (key === DEFINE.KEY_LEFT) {
+                    actionLeft();
+                } else if (key === DEFINE.KEY_RIGHT) {
+                    actionRight();
+                } else if (key === DEFINE.KEY_ROTATE) {
+                    actionRotate();
+                }
+
+                if (keyDown) {
+                    actionDown();
+                }
+
+                updateFlagGrounded();
+                bDraw();
             }
 
             function processLock() {
