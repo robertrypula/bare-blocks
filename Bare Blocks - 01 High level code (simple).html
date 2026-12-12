@@ -101,6 +101,8 @@
             DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 125  100  63  50  25  20   10    5     1
             DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
             DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);       // frames:   2    2   1   1   1   1    1    1     1
+            DEFINE.LOCK_DELAY              = msToFrames(500);      // frames:  63   50  31  25  13  10    5    3     1
+            DEFINE.LOCK_MOVES_MAX          = 15;
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -117,7 +119,7 @@
             // =========================================================================================================
             //
             // '$' prefix = memory-mapped I/O
-            // footprint: 17 state words + SIZE_Y display rows + keypad/timeMs registers
+            // footprint: 19 state words + SIZE_Y display rows + keypad/timeMs registers
 
             let $keypad = 0;
             let $display = [  // default 16 rows; resized below when length !== SIZE_Y
@@ -155,7 +157,9 @@
             let keyRaw = 0;
             let timerKeyRepeat = 0;
             let timerAutoDown = 0;
+            let timerLock = 0;
             let autoDownDelay = 0;
+            let lockMovesRemaining = 0;
 
             // =========================================================================================================
             // CONSTANTS - stored in data ROM (6-bit unpacked 28x4 layout, each 4-bit entry = 0bXXYY)
@@ -334,6 +338,32 @@
                 bR = DEFINE.B_NEW_R;
                 bS = bRandomShape;
                 timerKeyRepeat = DEFINE.REPEAT_OFF;  // stops key repeat on spawn (like fast-dropping on DOWN)
+                timerLock = DEFINE.LOCK_DELAY;
+                lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
+            }
+
+            function bLock() {
+                bDraw();
+                displayFullRowsClear();
+                bNew();
+                bIsColliding();
+
+                if (a) {
+                    flagGameOver = 1;
+                }
+
+                timerAutoDown = autoDownDelay;
+            }
+
+            function resetTimerLock() {
+                if (timerLock < DEFINE.LOCK_DELAY) {
+                    if (lockMovesRemaining) {
+                        timerLock = DEFINE.LOCK_DELAY;
+                        lockMovesRemaining--;
+                    } else {
+                        timerLock = 0;  // move cap exhausted - lock on this frame if still grounded
+                    }
+                }
             }
 
             function actionNewGame() {
@@ -353,6 +383,8 @@
 
                 if (a) {
                     bX++;
+                } else {
+                    resetTimerLock();
                 }
             }
 
@@ -362,6 +394,8 @@
 
                 if (a) {
                     bX--;
+                } else {
+                    resetTimerLock();
                 }
             }
 
@@ -371,6 +405,8 @@
 
                 if (a) {
                     bR = (bR + 3) & 0x3;  // equivalent to decrementing but without going negative
+                } else {
+                    resetTimerLock();
                 }
             }
 
@@ -380,15 +416,9 @@
 
                 if (a) {
                     bY--;
-                    bDraw();
-
-                    displayFullRowsClear();
-                    bNew();
-                    bIsColliding();
-
-                    if (a) {
-                        flagGameOver = 1;
-                    }
+                } else {
+                    timerLock = DEFINE.LOCK_DELAY;
+                    lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
                 }
             }
 
@@ -497,6 +527,29 @@
                 }
             }
 
+            function processLock() {
+                if (flagGameOver) {
+                    return;
+                }
+
+                bErase();
+                bY++;
+                bIsColliding();
+                bY--;
+
+                if (a) {
+                    if (timerLock === 0) {
+                        bLock();
+                    } else {
+                        timerLock--;
+                    }
+                } else {
+                    timerLock = DEFINE.LOCK_DELAY;
+                }
+
+                bDraw();
+            }
+
             function processRandomizer() {
                 bRandomShape += DEFINE.B_SHAPES_STRIDE;
 
@@ -531,6 +584,7 @@
                     processKeypad();
                     processKey();
                     processAutoDown();
+                    processLock();
 
                     timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
                 }
@@ -1167,11 +1221,11 @@
             ].map((containerId) => new SimulationWrapper({
                 containerId,
                 inputKeys: [
-                    { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  }, // DEFINE.KEY_LEFT = 2
-                    { code: 'ArrowUp',    label: 'R',      bit: 3              }, // DEFINE.KEY_ROTATE = 4
-                    { code: 'Space',      label: 'NEW',    bit: 4              }, // DEFINE.KEY_NEW_GAME = 5
-                    { code: 'ArrowDown',  label: '\u25BC', bit: 0              }, // DEFINE.KEY_DOWN = 1
-                    { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 }, // DEFINE.KEY_RIGHT = 3
+                    { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  },  // DEFINE.KEY_LEFT     = 2
+                    { code: 'ArrowUp',    label: 'R',      bit: 3              },  // DEFINE.KEY_ROTATE   = 4
+                    { code: 'Space',      label: 'NEW',    bit: 4              },  // DEFINE.KEY_NEW_GAME = 5
+                    { code: 'ArrowDown',  label: '\u25BC', bit: 0              },  // DEFINE.KEY_DOWN     = 1
+                    { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 },  // DEFINE.KEY_RIGHT    = 3
                 ],
                 program: createBareBlocks({
                     wordSize: 10,  // 10-bit covers the full 1..1000 fps range from detectStartupFps()
