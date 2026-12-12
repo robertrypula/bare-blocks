@@ -90,10 +90,10 @@
             DEFINE.KEY_ROTATE              = 4;
             DEFINE.KEY_NEW_GAME            = 5;
             DEFINE.KEYPAD_BITS             = 5;
-            DEFINE.REPEAT_OFF              = DEFINE.WORD_MAX_VALUE;
 
             // timing                                           fps examples: 120  100  60  50  25  20   10    5     1
             DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;       // ms:       8   10  16  20  40  50  100  200  1000
+            DEFINE.REPEAT_DEFAULT          = msToFrames(500);      // frames:  63   50  31  25  13  10    5    3     1
             DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
             DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);      // frames:  20   16  10   8   4   3    2    1     1
             DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);       // frames:   4    3   2   2   1   1    1    1     1
@@ -337,7 +337,6 @@
                 bY = DEFINE.B_NEW_Y;
                 bR = DEFINE.B_NEW_R;
                 bS = bRandomShape;
-                timerKeyRepeat = DEFINE.REPEAT_OFF;  // stops key repeat on spawn (like fast-dropping on DOWN)
                 timerLock = DEFINE.LOCK_DELAY;
                 lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
             }
@@ -476,7 +475,7 @@
             }
 
             function updateTimerKeyRepeat() {
-                timerKeyRepeat = DEFINE.REPEAT_OFF;
+                timerKeyRepeat = DEFINE.REPEAT_DEFAULT;
 
                 if (key === DEFINE.KEY_DOWN) {
                     timerKeyRepeat = y;
@@ -505,7 +504,7 @@
                     updateTimerKeyRepeat();
                 }
 
-                if (timerKeyRepeat && timerKeyRepeat !== DEFINE.REPEAT_OFF) {
+                if (timerKeyRepeat) {
                     timerKeyRepeat--;
                 }
             }
