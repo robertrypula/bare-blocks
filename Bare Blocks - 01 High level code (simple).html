@@ -78,6 +78,7 @@
             // block
             DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixels) per shape
             DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
+            DEFINE.B_SHAPE_I               = 0 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_RANDOM_SHAPE_INIT     = 0 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
             DEFINE.B_NEW_Y                 = 0;
@@ -354,7 +355,6 @@
                     flagGrounded = 1;
                 } else {
                     flagGrounded = 0;
-                    timerLock = DEFINE.LOCK_DELAY;
                 }
             }
 
@@ -378,8 +378,6 @@
                     if (lockMovesRemaining) {
                         timerLock = DEFINE.LOCK_DELAY;
                         lockMovesRemaining--;
-                    } else {
-                        timerLock = 0;  // move cap exhausted - lock on this frame if still grounded
                     }
                 }
             }
@@ -421,6 +419,38 @@
             function actionRotate() {
                 bR = (bR + 1) & 0x3;
                 bIsColliding();
+
+                if (a) {  // wall kick left 1
+                    bX--;
+                    bIsColliding();
+                    if (a) {
+                        bX++;
+                    }
+                }
+
+                if (a) {  // wall kick right 1
+                    bX++;
+                    bIsColliding();
+                    if (a) {
+                        bX--;
+                    }
+                }
+
+                if (a && bS === DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
+                    if (bR === 0) {
+                        bX -= 2;
+                        bIsColliding();
+                        if (a) {
+                            bX += 2;
+                        }
+                    } else if (bR === 2) {
+                        bX += 2;
+                        bIsColliding();
+                        if (a) {
+                            bX -= 2;
+                        }
+                    }
+                }
 
                 if (a) {
                     bR = (bR + 3) & 0x3;  // equivalent to decrementing but without going negative
@@ -922,7 +952,7 @@
             --board-min-width: 200px;
             --board-width: 340px;
             --board-max-width: 440px;
-            --viewport-chrome: 80px;
+            --viewport-reserved: 112px;
 
             --space-page: 16px;
             --space-section: 12px;
@@ -987,7 +1017,7 @@
                     100%,
                     clamp(
                         var(--board-min-width),
-                        calc((100dvh - var(--viewport-chrome)) / (var(--rows) / var(--cols) + 1 / var(--keys))),
+                        calc((100dvh - var(--viewport-reserved)) / (var(--rows) / var(--cols) + 1 / var(--keys))),
                         var(--board-max-width)
                     )
                 );
@@ -1269,13 +1299,13 @@
 
     <footer>
         <div>
-            Use Arrows &amp; Space
-            |
+            Use Arrows &amp; Space to play
+        </div>
+        <div>
             Target: <span id="fps-target">--</span> fps
             |
             Display: <span id="fps-display">--</span> fps
         </div>
-
         <div>
             <a href="https://github.com/robertrypula/bare-blocks" target="_blank" rel="noopener noreferrer">
                 https://github.com/robertrypula/bare-blocks
