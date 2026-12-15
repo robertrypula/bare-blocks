@@ -1,597 +1,934 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8"/>
-    <title>Simple Tetris for microcontrollers</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta charset="UTF-8">
+    <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
-        /*
-            Simple Tetris
+        'use strict';
 
-            - It can run on CPUs with very small word size like 6-bit or even 4-bit with some adjustments
-            - This Tetris game was made for educational purposes
-            - The game code (except simulation wrapper) has no JS syntactic sugar
-            - No multiplication or division
-            - Mostly global variables, very little stack variables
-            - You can easily port this code to any other language (including your own assembly)
+        //  ____      _     ____   _____    ____   _       ___    ____  _  __  ____
+        // | __ )    / \   |  _ \ | ____|  | __ ) | |     / _ \  / ___|| |/ / / ___|
+        // |  _ \   / _ \  | |_) ||  _|    |  _ \ | |    | | | || |    | ' /  \___ \
+        // | |_) | / ___ \ |  _ < | |___   | |_) || |___ | |_| || |___ | . \   ___) |
+        // |____/ /_/   \_\|_| \_\|_____|  |____/ |_____| \___/  \____||_|\_\ |____/
+        //
+        //                              Bare Blocks Game
+        //
+        // Under the hood
+        // - Core written in plain, un-sugared JS so it's easy to port to C, microcontrollers, or homemade CPU
+        // - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
+        // - Only global variables - no function parameters or return values, no local variables
+        // - Unsigned integers only - no multiplication or division in the core
+        // - Tiny RAM footprint:
+        //     - 23 variables
+        //     - 1 word per display row (16 row variables by default)
+        //     - $keypad and $timeMs I/O registers
+        // - Tiny ROM footprint:
+        //     - 112 4-bit entries for block shapes (packable into 56 bytes on 8-bit or 28 words on 16-bit)
+        // - Tiny Program Counter stack (no recursion):
+        //     - 28 functions: 18 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
+        //     - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
+        // - Configurable word size, display dimensions, and target FPS
+        //
+        // Gameplay
+        // - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
+        // - Lock delay with a move limit (so you can't stall forever on a ledge)
+        // - Separate repeat timer for DOWN so you can move diagonally in one frame
+        // - Simple loop-cycle piece randomizer (no PRNG state needed)
+        //
+        // Skipped to keep it small and fast
+        // - No score, level, or line counters (game speeds up linearly as rows are cleared)
+        // - No next-piece preview or hold slot
+        // - No hard drop or ghost piece
+        // - No full last-key-wins (LKW) support (a separate repeat timer for DOWN works well and is simpler)
+        // - No full SRS kick tables or T-spin rules (just simple left/right wall kicks)
+        // - No 7-bag randomizer (uses free-running loop cycles instead of a shuffled bag)
+        // - No sound, pause state, or line-clear animations
+        //
+        // Project started a long time ago in 2022 as an experiment with redux-style
+        // programming. It evolved into something that is as close as possible
+        // to the bare metal homemade CPU or microcontrollers.
+        // If you find this code useful, please star the project on GitHub -
+        // it really gives me a kick to build more stuff like this. Thanks! :)
+        //
+        // Tags
+        // - Bare Blocks / Falling-blocks puzzle game / Brick game
+        // - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
+        // - LED matrix / Minimalist game engine
+        //
+        // https://github.com/robertrypula/bare-blocks
+        // (c) Robert Rypuła 2022 - 2026
 
-            If you find the code useful please Star the project
-            on GitHub - this really gives me a kick for making more
-            stuff like that. Thanks in advance! :)
-          
-          
-            https://github.com/robertrypula/simple-tetris
-            (c) Robert Rypuła 2022 - 2026
-        */
-       
-        // ---------------------------------------------------------------------------------------------------------
-        // defines - find and replace in the code before compiling into your own programming language or assembly
-               
-        const DEFINE_WORD_SIZE               = 8;
-        const DEFINE_WORD_MAX_VALUE          = (1 << DEFINE_WORD_SIZE) - 1;
-        const DEFINE_SIZE_X                  = DEFINE_WORD_SIZE;      // should be same as DEFINE_WORD_SIZE
-        const DEFINE_SIZE_Y                  = 16;
-        const DEFINE_SIZE_X_M1               = DEFINE_SIZE_X - 1;
-        const DEFINE_SIZE_Y_M1               = DEFINE_SIZE_Y - 1;
-        const DEFINE_ROW_FULL                = (1 << DEFINE_SIZE_X) - 1;
-        const DEFINE_ROW_EMPTY               = 0;
-        const DEFINE_REPEAT_OFF              = 30;   // bigger than the highest repeat delay/rate value
-        const DEFINE_REPEAT_DELAY_DOWN       = 4;    // every X frame
-        const DEFINE_REPEAT_DELAY_ARROWS     = 10;   // every X frame
-        const DEFINE_REPEAT_RATE_DOWN        = 2;    // every X frame
-        const DEFINE_REPEAT_RATE_ARROWS      = 2;    // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_MAX     = 60;   // every X frame
-        const DEFINE_AUTO_DOWN_DELAY_MIN     = 5;    // every X frame
-        const DEFINE_TIME_MS_PER_FRAME       = 16;   // 16ms/frame is 62.5 Hz refresh rate
-        const DEFINE_TIME_MS_LOOP_TOO_SLOW   = 35;   // detect slow loop refresh rate (slow CPU on real device)
-        const DEFINE_KEY_DOWN                = 1;
-        const DEFINE_KEY_LEFT                = 2;
-        const DEFINE_KEY_RIGHT               = 3;
-        const DEFINE_KEY_ROTATE              = 4;
-        const DEFINE_KEY_NEW_GAME            = 5;
-        const DEFINE_KEYPAD_BITS             = 5;
-        const DEFINE_T_SHAPES                = 7;
-        const DEFINE_T_RANDOM_SHAPE_INIT     = 0;
-        const DEFINE_NEW_T_X                 = (DEFINE_SIZE_X - 4) >> 1;
-        const DEFINE_NEW_T_Y                 = 0;
-        const DEFINE_NEW_T_R                 = 0;
-        const DEFINE_FLAG_GAME_ACTIVE_SET    = 1 << 0;
-        const DEFINE_FLAG_GAME_ACTIVE_READ   = DEFINE_FLAG_GAME_ACTIVE_SET;
-        const DEFINE_FLAG_GAME_ACTIVE_CLEAR  = ~(DEFINE_FLAG_GAME_ACTIVE_SET) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_KEY_LOCK_SET       = 1 << 1;
-        const DEFINE_FLAG_KEY_LOCK_READ      = DEFINE_FLAG_KEY_LOCK_SET;
-        const DEFINE_FLAG_KEY_LOCK_CLEAR     = ~(DEFINE_FLAG_KEY_LOCK_SET) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_IS_COLLIDING_SET   = 1 << 2;
-        const DEFINE_FLAG_IS_COLLIDING_READ  = DEFINE_FLAG_IS_COLLIDING_SET;
-        const DEFINE_FLAG_IS_COLLIDING_CLEAR = ~(DEFINE_FLAG_IS_COLLIDING_SET) & DEFINE_WORD_MAX_VALUE;
-        const DEFINE_FLAG_TIME_READY_SET     = 1 << 3;
-        const DEFINE_FLAG_TIME_READY_READ    = DEFINE_FLAG_TIME_READY_SET;
-        const DEFINE_FLAG_TIME_READY_CLEAR   = ~(DEFINE_FLAG_TIME_READY_SET) & DEFINE_WORD_MAX_VALUE;
+        function createBareBlocks(config = {}) {
+            config = { ...config };
 
-        // ---------------------------------------------------------------------------------------------------------
-        // variables - stored in RAM or custom CPU registers address space
+            const initInt = (name, fallback, min, max) => {
+                const value = config[name] === undefined ? fallback : config[name];
 
-        let $keypad = [0];
-        let $display = [
-            0b00000000,  // row #0
-            0b00000000,  // row #1 
-            0b00000000,  // row #2
-            0b00000000,  // row #3 
-            0b00000000,  // row #4
-            0b00000000,  // row #5 
-            0b00000000,  // row #6
-            0b00000000,  // row #7
-            0b00000000,  // row #8
-            0b00000000,  // row #9 
-            0b00000000,  // row #10
-            0b00000000,  // row #11
-            0b00000000,  // row #12
-            0b00000000,  // row #13
-            0b00000000,  // row #14
-            0b00000000,  // row #15
-        ];
-        let $timeMs = [0];
-        let timeMsPrev = 0;
-        let timeMsAcc = 0;
-        let timeMsDiffMin = 0;
-        let timeMsDiffMax = 0;
-        let x = 0;
-        let y = 0;
-        let yy = 0;
-        let pX = 0;
-        let pY = 0;
-        let tempA = 0;
-        let tempB = 0;
-        let flags = 0;
-        let flagGetPixel = 0;
-        let flagErase = 0;
-        let tX = 0;
-        let tY = 0;
-        let tR = 0;
-        let tS = 0;
-        let tRandomShape = 0;
-        let tBaseIndex = 0;
-        let key = 0;
-        let keyNumber = 0;
-        let keyNumberPrev = 0;
-        let timerKeyRepeat = 0;
-        let timerAutoDown = 0;
-        let autoDownDelay = 0;
+                if (!Number.isInteger(value) || value < min || value > max) {
+                    throw new RangeError(`${name} (${value}) must be an integer between ${min} and ${max}`);
+                }
 
-        // ---------------------------------------------------------------------------------------------------------
-        // constants - stored in data ROM
-        
-        /*
-            Word size vs ROM organization analysis:
-            
-                - 16 bit+   You can compress 4 rotation rows in TWO BYTES
-                            to save memory (4 * 4 bit = 16 bit).
-                            Adjustement needed:
-                                - prepareTBaseIndex
-                                - getPixelT
-                                
-                - 8 bit+    You can compress 2 rotation rows in ONE BYTE
-                            to save memory (2 * 4 bit = 8 bit).
-                            Adjustement needed:
-                                - prepareTBaseIndex
-                                - getPixelT
-                                
-                - < 8 bit   No compression possible anymore. Dedicated memory 
-                            location is needed for each rotation row.
-                
-                - 7 bit     It's the lowest you can get (2^7 = 128) to directly map 
-                            all ROM values (7 * 4 * 4 = 112)
-                
-                - 6 bit     64 ROM rows and max 64 ROM columns (two ROM pointers are needed)
-                
-                - 5 bit     32 ROM rows and max 32 ROM columns 
-                            Adjustement needed:
-                                - DEFINE_AUTO_DOWN_DELAY_MAX value needs to stay below 32
-                                
-                - 4 bit     16 ROM rows and max 16 ROM columns 
-                            With some code modifications that's the absolute 
-                            lowest we can get. Each register and ALU can process 
-                            numbers in range from -8 to 7 or from 0 to 15.
-        */
-        const ROM_T = [
-            // 0: 'I' shape                         0123             0123             0123             0123
-            [0b0001, 0b1000, 0b0010, 0b0100], //  0 .... (0,1)  |  0 ..#. (2,0)  |  0 .... (0,2)  |  0 .#.. (1,0)
-            [0b0101, 0b1001, 0b0110, 0b0101], //  1 #### (1,1)  |  1 ..#. (2,1)  |  1 .... (1,2)  |  1 .#.. (1,1)
-            [0b1001, 0b1010, 0b1010, 0b0110], //  2 .... (2,1)  |  2 ..#. (2,2)  |  2 #### (2,2)  |  2 .#.. (1,2)
-            [0b1101, 0b1011, 0b1110, 0b0111], //  3 .... (3,1)  |  3 ..#. (2,3)  |  3 .... (3,2)  |  3 .#.. (1,3)
-            
-            // 1: 'L' shape                         0123             0123             0123             0123
-            [0b1000, 0b0100, 0b0001, 0b0000], //  0 ..#. (2,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 ##.. (0,0)
-            [0b0001, 0b0101, 0b0101, 0b0100], //  1 ###. (0,1)  |  1 .#.. (1,1)  |  1 ###. (1,1)  |  1 .#.. (1,0)
-            [0b0101, 0b0110, 0b1001, 0b0101], //  2 .... (1,1)  |  2 .##. (1,2)  |  2 #... (2,1)  |  2 .#.. (1,1)
-            [0b1001, 0b1010, 0b0010, 0b0110], //  3 .... (2,1)  |  3 .... (2,2)  |  3 .... (0,2)  |  3 .... (1,2)
-            
-            // 2: 'O' shape                         0123             0123             0123             0123
-            [0b0100, 0b0100, 0b0100, 0b0100], //  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)
-            [0b1000, 0b1000, 0b1000, 0b1000], //  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)
-            [0b0101, 0b0101, 0b0101, 0b0101], //  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)
-            [0b1001, 0b1001, 0b1001, 0b1001], //  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)
-            
-            // 3: 'S' shape                         0123             0123             0123             0123
-            [0b0100, 0b0100, 0b0101, 0b0000], //  0 .##. (1,0)  |  0 .#.. (1,0)  |  0 .... (1,1)  |  0 #... (0,0)
-            [0b1000, 0b0101, 0b1001, 0b0001], //  1 ##.. (2,0)  |  1 .##. (1,1)  |  1 .##. (2,1)  |  1 ##.. (0,1)
-            [0b0001, 0b1001, 0b0010, 0b0101], //  2 .... (0,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)  |  2 .#.. (1,1)
-            [0b0101, 0b1010, 0b0110, 0b0110], //  3 .... (1,1)  |  3 .... (2,2)  |  3 .... (1,2)  |  3 .... (1,2)
-            
-            // 4: 'T' shape                         0123             0123             0123             0123
-            [0b0100, 0b0100, 0b0001, 0b0100], //  0 .#.. (1,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
-            [0b0001, 0b0101, 0b0101, 0b0001], //  1 ###. (0,1)  |  1 .##. (1,1)  |  1 ###. (1,1)  |  1 ##.. (0,1)
-            [0b0101, 0b1001, 0b1001, 0b0101], //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .#.. (2,1)  |  2 .#.. (1,1)
-            [0b1001, 0b0110, 0b0110, 0b0110], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (1,2)  |  3 .... (1,2)
-            
-            // 5: 'J' shape                         0123             0123             0123             0123
-            [0b0000, 0b0100, 0b0001, 0b0100], //  0 #... (0,0)  |  0 .##. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
-            [0b0001, 0b1000, 0b0101, 0b0101], //  1 ###. (0,1)  |  1 .#.. (2,0)  |  1 ###. (1,1)  |  1 .#.. (1,1)
-            [0b0101, 0b0101, 0b1001, 0b0010], //  2 .... (1,1)  |  2 .#.. (1,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)
-            [0b1001, 0b0110, 0b1010, 0b0110], //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (1,2)
-            
-            // 6: 'Z' shape                         0123             0123             0123             0123
-            [0b0000, 0b1000, 0b0001, 0b0100], //  0 ##.. (0,0)  |  0 ..#. (2,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
-            [0b0100, 0b0101, 0b0101, 0b0001], //  1 .##. (1,0)  |  1 .##. (1,1)  |  1 ##.. (1,1)  |  1 ##.. (0,1)
-            [0b0101, 0b1001, 0b0110, 0b0101], //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .##. (1,2)  |  2 #... (1,1)
-            [0b1001, 0b0110, 0b1010, 0b0010]  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
-        ];
+                config[name] = value;
+            };
 
-        
-        // ---------------------------------------------------------------------------------------------------------
-        // program - stored in program ROM
+            initInt('targetFps', 60, 1, 1000);
+            initInt('wordSize',  30, 6, 30);
+            initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
+            initInt('sizeY',     16, 6, 60);
 
-        function setPixelD() {
-            tempA = DEFINE_SIZE_X_M1 - x;
-            tempA = 1 << tempA;
-            
-            if (flagErase) {
-                tempA = ~tempA;
-                tempA = tempA & $display[y];
-            } else {
-                tempA = tempA | $display[y];
+            const timeMsPerFrame = Math.round(1000 / config.targetFps);
+            const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
+
+            // wordSize | max   | targetFps range
+            // ---------+-------+------------------------------
+            // 10 bit+  | 1023+ |  1 .. 1000 fps
+            //  9 bit   |  511  |  2 ..  666 fps
+            //  8 bit   |  255  |  4 ..  285 fps
+            //  7 bit   |  127  |  8 ..  133 fps
+            //  6 bit   |   63  | 16 ..   64 fps  (20..60 safe)
+            //  5 bit   |   31  | none at 1 ms tick
+
+            // targetFps | timeMsPerFrame | game fps   | drift
+            // ----------+----------------+------------+----------------
+            //  1000 fps |           1 ms | 1000.0 fps |   0.0%  (exact)
+            //   750 fps |           1 ms | 1000.0 fps | +33.3%
+            //   540 fps |           2 ms |  500.0 fps |  -7.4%
+            //   500 fps |           2 ms |  500.0 fps |   0.0%  (exact)
+            //   480 fps |           2 ms |  500.0 fps |  +4.2%
+            //   360 fps |           3 ms |  333.3 fps |  -7.4%
+            //   240 fps |           4 ms |  250.0 fps |  +4.2%
+            //   180 fps |           6 ms |  166.7 fps |  -7.4%
+            //   165 fps |           6 ms |  166.7 fps |  +1.0%
+            //   144 fps |           7 ms |  142.9 fps |  -0.8%
+            //   120 fps |           8 ms |  125.0 fps |  +4.2%
+            //   100 fps |          10 ms |  100.0 fps |   0.0%  (exact)
+            //    90 fps |          11 ms |   90.9 fps |  +1.0%
+            //    75 fps |          13 ms |   76.9 fps |  +2.6%
+            //    60 fps |          17 ms |   58.8 fps |  -2.0%
+            //    50 fps |          20 ms |   50.0 fps |   0.0%  (exact)
+            //    30 fps |          33 ms |   30.3 fps |  +1.0%
+            //    25 fps |          40 ms |   25.0 fps |   0.0%  (exact)
+            //    20 fps |          50 ms |   20.0 fps |   0.0%  (exact)
+            //    10 fps |         100 ms |   10.0 fps |   0.0%  (exact)
+            //     5 fps |         200 ms |    5.0 fps |   0.0%  (exact)
+            //     1 fps |        1000 ms |    1.0 fps |   0.0%  (exact)
+            //
+            // exact (0% drift): 1000, 500, 250, 200, 125, 100, 50, 40, 25, 20, 10, 8, 5, 4, 2, 1 fps
+            // note: drift affects game-to-display pacing only; msToFrames() keeps game speed on real time
+
+            // =========================================================================================================
+            // DEFINES - compute, find and replace in the code before porting to your own programming language
+            // =========================================================================================================
+
+            const DEFINE = {};
+
+            // CPU / word
+            DEFINE.WORD_SIZE               = config.wordSize;
+            DEFINE.WORD_MAX_VALUE          = (1 << DEFINE.WORD_SIZE) - 1;
+
+            // display
+            DEFINE.SIZE_X                  = config.sizeX;
+            DEFINE.SIZE_Y                  = config.sizeY;
+            DEFINE.SIZE_X_M1               = DEFINE.SIZE_X - 1;
+            DEFINE.ROW_FULL                = (1 << DEFINE.SIZE_X) - 1;
+            DEFINE.ROW_EMPTY               = 0;
+
+            // block
+            DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixels) per shape
+            DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
+            DEFINE.B_SHAPE_I               = 0 * DEFINE.B_SHAPES_STRIDE;
+            DEFINE.B_RANDOM_SHAPE_INIT     = DEFINE.B_SHAPE_I;
+            DEFINE.B_ROTATION_NORTH        = 0;
+            DEFINE.B_ROTATION_SOUTH        = 2;
+            DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
+            DEFINE.B_NEW_Y                 = 0;
+            DEFINE.B_NEW_R                 = DEFINE.B_ROTATION_NORTH;
+
+            // keypad (bit 0 = DOWN channel; bits 1..4 = decoded key 1..4)
+            DEFINE.KEY_DOWN_MASK           = 0b00001;
+            DEFINE.KEY_LEFT                = 1;
+            DEFINE.KEY_RIGHT               = 2;
+            DEFINE.KEY_ROTATE              = 3;
+            DEFINE.KEY_NEW_GAME            = 4;
+            DEFINE.KEY_BITS                = 4;
+
+            // timing                                           fps examples: 120  100  60  50  25  20   10    5     1
+            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;       // ms:       8   10  17  20  40  50  100  200  1000
+            DEFINE.REPEAT_DEFAULT          = msToFrames(500);      // frames:  63   50  29  25  13  10    5    3     1
+            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
+            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);      // frames:  20   16   9   8   4   3    2    1     1
+            DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);       // frames:   4    3   2   2   1   1    1    1     1
+            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(48);       // frames:   6    5   3   2   1   1    1    1     1
+            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 125  100  59  50  25  20   10    5     1
+            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
+            DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);       // frames:   2    2   1   1   1   1    1    1     1
+            DEFINE.LOCK_DELAY              = msToFrames(500);      // frames:  63   50  29  25  13  10    5    3     1
+            DEFINE.LOCK_MOVES_MAX          = 15;
+
+            for (const [name, value] of Object.entries(DEFINE)) {
+                if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
+                    throw new RangeError(`DEFINE.${name} (${value}) is outside 0..${DEFINE.WORD_MAX_VALUE}`);
+                }
             }
 
-            $display[y] = tempA;
-        }
+            Object.freeze(DEFINE);
 
-        function getPixelD() {
-            // with uint it's just: x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y
-            if (x < 0 || y < 0 || x >= DEFINE_SIZE_X || y >= DEFINE_SIZE_Y) {
-                flagGetPixel = 1;
-                return;
+            // console.log(DEFINE);  // print computed defines
+
+            // =========================================================================================================
+            // VARIABLES - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
+            // =========================================================================================================
+            //
+            // '$' prefix = memory-mapped I/O
+            // footprint: timeMs/keypad + SIZE_Y display rows + 23 words (4 scratch + 19 state)
+
+            // I/O
+            let $timeMs = 0;
+            let $keypad = 0;
+            let $display = [  // default 16 rows; resized when length !== SIZE_Y
+                0b00000000,   // row #0
+                0b00000000,   // row #1
+                0b00000000,   // row #2
+                0b00000000,   // row #3
+                0b00000000,   // row #4
+                0b00000000,   // row #5
+                0b00000000,   // row #6
+                0b00000000,   // row #7
+                0b00000000,   // row #8
+                0b00000000,   // row #9
+                0b00000000,   // row #10
+                0b00000000,   // row #11
+                0b00000000,   // row #12
+                0b00000000,   // row #13
+                0b00000000,   // row #14
+                0b00000000,   // row #15
+            ];
+
+            // scratch
+            let a = 0;                 // accumulator / parameter / return value
+            let i = 0;                 // loop counter
+            let x = 0;                 // pixel X or temp
+            let y = 0;                 // pixel Y or temp
+
+            // state
+            let flagGameOver = 0;
+            let flagGrounded = 0;
+            let bX = 0;
+            let bY = 0;
+            let bR = 0;
+            let bS = 0;
+            let bRandomShape = 0;
+            let key = 0;
+            let keyRaw = 0;
+            let keyDown = 0;
+            let keyDownRaw = 0;
+            let timerKeyRepeat = 0;
+            let timerKeyDown = 0;
+            let timerAutoDown = 0;
+            let timerLock = 0;
+            let autoDownDelay = 0;
+            let lockMovesRemaining = 0;
+            let timeMsSnapshot = 0;
+            let timeMsAcc = 0;
+
+            // =========================================================================================================
+            // CONSTANTS - stored in data ROM (28x4 layout for two 6-bit pointers, each 4-bit entry = 0bXXYY)
+            // =========================================================================================================
+            //
+            // Word size vs ROM organization:
+            //
+            //   - 16 bit+   You can pack 4 entries into one 16-bit word (28 words total)
+            //               and unpack them in bGetXY().
+            //
+            //   - 8 bit+    You can pack 2 entries into one byte (56 bytes total)
+            //               and unpack them in bGetXY().
+            //
+            //   - < 8 bit   No packing - each 4-bit entry takes its own word (112 words).
+            //
+            //   - 7 bit     Lowest width (2^7 = 128) to address all 112 entries with one pointer.
+            //
+            // +-------------------------------------------------------------------------------------+
+            // | - 6 bit     Up to 64x64 ROM, so two pointers are needed (row 0..27, rotation 0..3). |
+            // |             >>> Used in ROM_B below <<<                                             |
+            // +-------------------------------------------------------------------------------------+
+            //
+            // Not supported by this code, but still possible:
+            //
+            //   - 5 bit     Up to 32x32 ROM, so ROM_B (28x4) still fits as-is.
+            //               Needs sizeX <= 5 and either lower AUTO_DOWN_DELAY_MAX or a coarser $timeMs tick.
+
+            const ROM_B = [
+                // 0: 'I' shape                          0123             0123             0123             0123
+                [0b0001, 0b1000, 0b0010, 0b0100],  //  0 .... (0,1)  |  0 ..#. (2,0)  |  0 .... (0,2)  |  0 .#.. (1,0)
+                [0b0101, 0b1001, 0b0110, 0b0101],  //  1 #### (1,1)  |  1 ..#. (2,1)  |  1 .... (1,2)  |  1 .#.. (1,1)
+                [0b1001, 0b1010, 0b1010, 0b0110],  //  2 .... (2,1)  |  2 ..#. (2,2)  |  2 #### (2,2)  |  2 .#.. (1,2)
+                [0b1101, 0b1011, 0b1110, 0b0111],  //  3 .... (3,1)  |  3 ..#. (2,3)  |  3 .... (3,2)  |  3 .#.. (1,3)
+
+                // 1: 'L' shape                          0123             0123             0123             0123
+                [0b1000, 0b0100, 0b0001, 0b0000],  //  0 ..#. (2,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 ##.. (0,0)
+                [0b0001, 0b0101, 0b0101, 0b0100],  //  1 ###. (0,1)  |  1 .#.. (1,1)  |  1 ###. (1,1)  |  1 .#.. (1,0)
+                [0b0101, 0b0110, 0b1001, 0b0101],  //  2 .... (1,1)  |  2 .##. (1,2)  |  2 #... (2,1)  |  2 .#.. (1,1)
+                [0b1001, 0b1010, 0b0010, 0b0110],  //  3 .... (2,1)  |  3 .... (2,2)  |  3 .... (0,2)  |  3 .... (1,2)
+
+                // 2: 'O' shape                          0123             0123             0123             0123
+                [0b0100, 0b0100, 0b0100, 0b0100],  //  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)  |  0 .##. (1,0)
+                [0b1000, 0b1000, 0b1000, 0b1000],  //  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)  |  1 .##. (2,0)
+                [0b0101, 0b0101, 0b0101, 0b0101],  //  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)  |  2 .... (1,1)
+                [0b1001, 0b1001, 0b1001, 0b1001],  //  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)  |  3 .... (2,1)
+
+                // 3: 'S' shape                          0123             0123             0123             0123
+                [0b0100, 0b0100, 0b0101, 0b0000],  //  0 .##. (1,0)  |  0 .#.. (1,0)  |  0 .... (1,1)  |  0 #... (0,0)
+                [0b1000, 0b0101, 0b1001, 0b0001],  //  1 ##.. (2,0)  |  1 .##. (1,1)  |  1 .##. (2,1)  |  1 ##.. (0,1)
+                [0b0001, 0b1001, 0b0010, 0b0101],  //  2 .... (0,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)  |  2 .#.. (1,1)
+                [0b0101, 0b1010, 0b0110, 0b0110],  //  3 .... (1,1)  |  3 .... (2,2)  |  3 .... (1,2)  |  3 .... (1,2)
+
+                // 4: 'T' shape                          0123             0123             0123             0123
+                [0b0100, 0b0100, 0b0001, 0b0100],  //  0 .#.. (1,0)  |  0 .#.. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
+                [0b0001, 0b0101, 0b0101, 0b0001],  //  1 ###. (0,1)  |  1 .##. (1,1)  |  1 ###. (1,1)  |  1 ##.. (0,1)
+                [0b0101, 0b1001, 0b1001, 0b0101],  //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .#.. (2,1)  |  2 .#.. (1,1)
+                [0b1001, 0b0110, 0b0110, 0b0110],  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (1,2)  |  3 .... (1,2)
+
+                // 5: 'J' shape                          0123             0123             0123             0123
+                [0b0000, 0b0100, 0b0001, 0b0100],  //  0 #... (0,0)  |  0 .##. (1,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
+                [0b0001, 0b1000, 0b0101, 0b0101],  //  1 ###. (0,1)  |  1 .#.. (2,0)  |  1 ###. (1,1)  |  1 .#.. (1,1)
+                [0b0101, 0b0101, 0b1001, 0b0010],  //  2 .... (1,1)  |  2 .#.. (1,1)  |  2 ..#. (2,1)  |  2 ##.. (0,2)
+                [0b1001, 0b0110, 0b1010, 0b0110],  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (1,2)
+
+                // 6: 'Z' shape                          0123             0123             0123             0123
+                [0b0000, 0b1000, 0b0001, 0b0100],  //  0 ##.. (0,0)  |  0 ..#. (2,0)  |  0 .... (0,1)  |  0 .#.. (1,0)
+                [0b0100, 0b0101, 0b0101, 0b0001],  //  1 .##. (1,0)  |  1 .##. (1,1)  |  1 ##.. (1,1)  |  1 ##.. (0,1)
+                [0b0101, 0b1001, 0b0110, 0b0101],  //  2 .... (1,1)  |  2 .#.. (2,1)  |  2 .##. (1,2)  |  2 #... (1,1)
+                [0b1001, 0b0110, 0b1010, 0b0010],  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
+            ];
+
+            // =========================================================================================================
+            // CODE - stored in program ROM
+            // =========================================================================================================
+            //
+            // '$' prefix = entry points ($setup, $loop)
+            //
+            // Call summary (28 functions: 18 GOTO, 8 CALL/RET, 2 entry points; 45 call sites; zero recursion):
+            //
+            // function             | calls | mode     | called by
+            // ---------------------+-------+----------+-------------------------------------------------------------
+            // pixelSet             |     1 | GOTO     | bDraw
+            // pixelClear           |     1 | GOTO     | bErase
+            // pixelRead            |     1 | GOTO     | bIsColliding
+            // displayFill          |     1 | GOTO     | actionNewGame
+            // displayFullRowsClear |     1 | GOTO     | processLock
+            // bGetXY               |     3 | CALL/RET | bDraw, bErase, bIsColliding
+            // bDraw                |     3 | CALL/RET | actionNewGame, processActions, processLock
+            // bErase               |     1 | GOTO     | processActions
+            // bIsColliding         |    10 | CALL/RET | updateFlagGrounded, actionLeft, actionRight,
+            //                      |       |          | 5x actionRotate, actionDown, processLock
+            // bNew                 |     2 | CALL/RET | actionNewGame, processLock
+            // updateFlagGrounded   |     2 | CALL/RET | processActions, processLock
+            // updateTimerLock      |     3 | CALL/RET | actionLeft, actionRight, actionRotate
+            // actionNewGame        |     2 | CALL/RET | processActions, $setup
+            // actionLeft           |     1 | GOTO     | processActions
+            // actionRight          |     1 | GOTO     | processActions
+            // actionRotate         |     1 | GOTO     | processActions
+            // actionDown           |     1 | GOTO     | processActions
+            // updateKeyRaw         |     1 | GOTO     | processKeypad
+            // updateTimerKeyRepeat |     2 | CALL/RET | 2x processKeypad
+            // processKeypad        |     1 | GOTO     | $loop
+            // processKeypadDown    |     1 | GOTO     | $loop
+            // processAutoDown      |     1 | GOTO     | $loop
+            // processActions       |     1 | GOTO     | $loop
+            // processLock          |     1 | GOTO     | $loop
+            // processTimeMs        |     1 | GOTO     | $loop
+            // processRandomizer    |     1 | GOTO     | $loop
+            // $setup               |     - | entry    | (excluded from stack depth)
+            // $loop                |     - | entry    | (excluded from stack depth)
+            //
+            // Max PC stack depth:
+            //
+            // stack | CALL/RET chain                               | entered from (via GOTO / top-level)
+            // ------+----------------------------------------------+---------------------------------------------
+            //   3   | actionNewGame -> bDraw -> bGetXY             | $setup, processActions
+            //   3   | updateFlagGrounded -> bIsColliding -> bGetXY | processActions, processLock
+            //   2   | actionNewGame -> bNew                        | $setup, processActions
+            //   2   | bIsColliding -> bGetXY                       | actionLeft/Right/Rotate/Down, processLock
+            //   2   | bDraw -> bGetXY                              | processActions, processLock
+            //   1   | updateTimerKeyRepeat                         | processKeypad
+            //   1   | updateTimerLock                              | actionLeft/Right/Rotate
+            //   1   | bGetXY                                       | bErase
+            //   1   | bNew                                         | processLock
+
+            function pixelSet() {
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = 1 << a;
+                a = a | $display[y];
+                $display[y] = a;
             }
 
-            tempA = DEFINE_SIZE_X_M1 - x;
-            tempA = 1 << tempA;
-            tempA = tempA & $display[y];
-         
-            if (tempA) {
-                flagGetPixel = 1;
-            } else {
-                flagGetPixel = 0;
+            function pixelClear() {
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = 1 << a;
+                a = ~a;
+                a = a & $display[y];
+                $display[y] = a;
             }
-        }
-        
-        function prepareTBaseIndex() {
-            tBaseIndex = tS << 2;
-        }
 
-        function getTxy() {
-            tempA = tBaseIndex + tempB;
-            tempA = ROM_T[tempA][tR];
-            x = tempA >> 2;
-            y = tempA & 0x3;
-            x = tX + x;
-            y = tY + y;
-        }
-
-        function isColliding() {
-            prepareTBaseIndex();
-            flags = flags & DEFINE_FLAG_IS_COLLIDING_CLEAR;
-
-            for (tempB = 0; tempB < 4; tempB++) {
-                getTxy();
-                getPixelD();
-
-                if (flagGetPixel) {
-                    flags = flags | DEFINE_FLAG_IS_COLLIDING_SET;
+            function pixelRead() {
+                // no '< 0' check needed - unsigned wraparound in bGetXY() maps negatives to high values
+                if (x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y) {
+                    a = 1;
                     return;
                 }
+
+                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = 1 << a;
+                a = a & $display[y];
             }
-        }
 
-        function drawT() {
-            prepareTBaseIndex();
-
-            for (tempB = 0; tempB < 4; tempB++) {
-                getTxy();
-                setPixelD();
+            function displayFill() {
+                for (y = 0; y < DEFINE.SIZE_Y; y++) {
+                    $display[y] = a;
+                }
             }
-        }
 
-        function clearFullRows() {
-            y = DEFINE_SIZE_Y_M1;
-            
-            for (yy = DEFINE_SIZE_Y_M1; yy >= 0; yy--) {
-                tempA = $display[yy];
-                
-                if (tempA === DEFINE_ROW_FULL) {
-                    if (autoDownDelay > DEFINE_AUTO_DOWN_DELAY_MIN) {
-                        autoDownDelay--;
+            function displayFullRowsClear() {
+                i = DEFINE.SIZE_Y;
+                y = DEFINE.SIZE_Y;
+
+                while (i > 0) {
+                    i--;
+                    a = $display[i];
+
+                    if (a === DEFINE.ROW_FULL) {
+                        if (autoDownDelay > DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP) {
+                            autoDownDelay -= DEFINE.AUTO_DOWN_DELAY_STEP;
+                        } else {
+                            autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MIN;
+                        }
+                    } else {
+                        y--;
+                        if (i !== y) {
+                            $display[y] = a;
+                        }
+                    }
+                }
+
+                while (y > 0) {
+                    y--;
+                    $display[y] = DEFINE.ROW_EMPTY;
+                }
+            }
+
+            function bGetXY() {
+                a = bS + i;
+                a = ROM_B[a][bR];
+                x = a >> 2;
+                y = a & 0x3;
+                x = (bX + x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                y = (bY + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+            }
+
+            function bDraw() {
+                for (i = 0; i < 4; i++) {
+                    bGetXY();
+                    pixelSet();
+                }
+            }
+
+            function bErase() {
+                for (i = 0; i < 4; i++) {
+                    bGetXY();
+                    pixelClear();
+                }
+            }
+
+            function bIsColliding() {
+                for (i = 0; i < 4; i++) {
+                    bGetXY();
+                    pixelRead();
+
+                    if (a) {
+                        return;
+                    }
+                }
+            }
+
+            function bNew() {
+                bX = DEFINE.B_NEW_X;
+                bY = DEFINE.B_NEW_Y;
+                bR = DEFINE.B_NEW_R;
+                bS = bRandomShape;
+                timerLock = DEFINE.LOCK_DELAY;
+                lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
+            }
+
+            function updateFlagGrounded() {
+                bY++;
+                bIsColliding();
+                bY--;
+
+                if (a) {
+                    flagGrounded = 1;
+                } else {
+                    flagGrounded = 0;
+                }
+            }
+
+            function updateTimerLock() {
+                if (timerLock < DEFINE.LOCK_DELAY) {
+                    if (lockMovesRemaining) {
+                        timerLock = DEFINE.LOCK_DELAY;
+                        lockMovesRemaining--;
+                    }
+                }
+            }
+
+            function actionNewGame() {
+                a = DEFINE.ROW_EMPTY;
+                displayFill();
+                bNew();
+                bDraw();
+
+                autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
+                timerAutoDown = autoDownDelay;
+                flagGrounded = 0;
+                flagGameOver = 0;
+            }
+
+            function actionLeft() {
+                bX--;
+                bIsColliding();
+
+                if (a) {
+                    bX++;
+                } else {
+                    updateTimerLock();
+                }
+            }
+
+            function actionRight() {
+                bX++;
+                bIsColliding();
+
+                if (a) {
+                    bX--;
+                } else {
+                    updateTimerLock();
+                }
+            }
+
+            function actionRotate() {
+                bR = (bR + 1) & 0x3;
+                bIsColliding();
+
+                if (a) {  // wall kick left 1
+                    bX--;
+                    bIsColliding();
+                    if (a) {
+                        bX++;
+                    }
+                }
+
+                if (a) {  // wall kick right 1
+                    bX++;
+                    bIsColliding();
+                    if (a) {
+                        bX--;
+                    }
+                }
+
+                if (a && bS === DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
+                    if (bR === DEFINE.B_ROTATION_NORTH) {
+                        bX -= 2;
+                        bIsColliding();
+                        if (a) {
+                            bX += 2;
+                        }
+                    } else if (bR === DEFINE.B_ROTATION_SOUTH) {
+                        bX += 2;
+                        bIsColliding();
+                        if (a) {
+                            bX -= 2;
+                        }
+                    }
+                }
+
+                if (a) {
+                    bR = (bR + 3) & 0x3;  // equivalent to decrementing but without going negative
+                } else {
+                    updateTimerLock();
+                }
+            }
+
+            function actionDown() {
+                bY++;
+                bIsColliding();
+
+                if (a) {
+                    bY--;
+                } else {
+                    timerLock = DEFINE.LOCK_DELAY;
+                    lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
+                }
+            }
+
+            function updateKeyRaw() {
+                a = $keypad >> 1;  // skip bit 0 (DOWN)
+                keyRaw = 0;
+
+                for (i = 1; i <= DEFINE.KEY_BITS; i++) {
+                    if (a & 1) {
+                        keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
+                    }
+
+                    a = a >> 1;
+                }
+            }
+
+            function updateTimerKeyRepeat() {
+                timerKeyRepeat = DEFINE.REPEAT_DEFAULT;
+
+                if (key === DEFINE.KEY_LEFT || key === DEFINE.KEY_RIGHT) {
+                    timerKeyRepeat = x;
+                }
+            }
+
+            function processKeypad() {
+                x = keyRaw;  // x stores previous keyRaw just for the condition
+                updateKeyRaw();
+
+                if (x === keyRaw) {
+                    key = 0;
+
+                    if (keyRaw && timerKeyRepeat === 0) {
+                        key = keyRaw;
+                        x = DEFINE.REPEAT_RATE_ARROWS;
+                        updateTimerKeyRepeat();
                     }
                 } else {
-                    if (yy !== y) {
-                        $display[y] = tempA;
-                    }
-                    y--;
-                }
-            }
-            
-            while (y >= 0) {
-                $display[y] = DEFINE_ROW_EMPTY;
-                y--;
-            }
-        }
-        
-        function newT() {
-            tX = DEFINE_NEW_T_X;
-            tY = DEFINE_NEW_T_Y;
-            tR = DEFINE_NEW_T_R;
-            tS = tRandomShape;
-            flags = flags | DEFINE_FLAG_KEY_LOCK_SET;
-        }
-
-        function actionNewGame() {
-            for (y = 0; y < DEFINE_SIZE_Y; y++) {
-                $display[y] = DEFINE_ROW_EMPTY;
-            }
-
-            newT();
-      
-            autoDownDelay = DEFINE_AUTO_DOWN_DELAY_MAX;
-            timerAutoDown = autoDownDelay;
-            flags = flags | DEFINE_FLAG_GAME_ACTIVE_SET;
-            flags = flags & DEFINE_FLAG_KEY_LOCK_CLEAR;
-            flagErase = 0;
-            drawT();
-        }
-        
-        function actionRotate() {
-            tR = (tR + 1) & 0x3;
-            isColliding();
-            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
-            
-            if (tempA) {
-                tR = (tR - 1) & 0x3;
-            }
-        }
-
-        function actionRight() {
-            tX++;
-            isColliding();
-            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
-            
-            if (tempA) {
-                tX--;
-            }
-        }
-
-        function actionLeft() {
-            tX--;
-            isColliding();
-            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
-            
-            if (tempA) {
-                tX++;
-            }
-        }
-
-        function actionDown() {
-            tY++;
-            isColliding();
-            tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
-            
-            if (tempA) {
-                tY--;
-                drawT(); 
-                
-                clearFullRows();
-                newT();
-                isColliding();
-                tempA = flags & DEFINE_FLAG_IS_COLLIDING_READ;
-                
-                if (tempA) {
-                    flags = flags & DEFINE_FLAG_GAME_ACTIVE_CLEAR;
-                }
-            }
-        }
-
-        function processKey() {
-            if (key === DEFINE_KEY_NEW_GAME) {
-                actionNewGame();
-                return;
-            }
-
-            tempA = flags & DEFINE_FLAG_GAME_ACTIVE_READ;
-
-            if (tempA && key) {
-                flagErase = 1;
-                drawT();
-                flagErase = 0;
-                
-                if (key === DEFINE_KEY_LEFT) {
-                    actionLeft();
-                } else if (key === DEFINE_KEY_RIGHT) {
-                    actionRight();
-                } else if (key === DEFINE_KEY_ROTATE) {
-                    actionRotate();
-                } else if (key === DEFINE_KEY_DOWN) {
-                    actionDown();
-                }
-                
-                drawT();
-            }
-        }
-
-        function updateKeyNumber() {
-            tempA = $keypad[0];
-            keyNumber = 0;
-
-            for (tempB = 1; tempB <= DEFINE_KEYPAD_BITS; tempB++) {
-                if (tempA & 1) {
-                    keyNumber = tempB;
-                    break;                 // least significant bit wins - for example DOWN key before arrows
-                }
-
-                tempA = tempA >> 1;
-            }
-        }
-        
-        function updateTimerKeyRepeat() {
-            timerKeyRepeat = DEFINE_REPEAT_OFF;
-        
-            if (key === DEFINE_KEY_DOWN) {
-                timerKeyRepeat = tempA;
-            } else if (key === DEFINE_KEY_LEFT) {
-                timerKeyRepeat = tempB;
-            } else if (key === DEFINE_KEY_RIGHT) {
-                timerKeyRepeat = tempB;
-            }
-        }
-
-        function processKeypad() {
-            updateKeyNumber();
-
-            if (keyNumberPrev === keyNumber) {
-                key = 0;
-                tempA = flags & DEFINE_FLAG_KEY_LOCK_READ;
-
-                if (keyNumber && !tempA && timerKeyRepeat === 0) {
-                    key = keyNumber;
-                    tempA = DEFINE_REPEAT_RATE_DOWN;
-                    tempB = DEFINE_REPEAT_RATE_ARROWS;
+                    key = keyRaw;
+                    x = DEFINE.REPEAT_DELAY_ARROWS;
                     updateTimerKeyRepeat();
                 }
-            } else {
-                key = keyNumber;
-                tempA = DEFINE_REPEAT_DELAY_DOWN;
-                tempB = DEFINE_REPEAT_DELAY_ARROWS;
-                updateTimerKeyRepeat();
-                flags = flags & DEFINE_FLAG_KEY_LOCK_CLEAR;
-            }
 
-            if (timerKeyRepeat && timerKeyRepeat !== DEFINE_REPEAT_OFF) {
-                timerKeyRepeat--;
-            }
-            
-            keyNumberPrev = keyNumber;
-        }
-        
-        function processAutoDown() {
-            tempA = flags & DEFINE_FLAG_GAME_ACTIVE_READ;
-
-            if (!tempA) {
-                return;
-            }
-            
-            if (key === DEFINE_KEY_DOWN) {
-                timerAutoDown = autoDownDelay;
-            } else if (timerAutoDown === 0) {
-                timerAutoDown = autoDownDelay;
-                triggerKeyDown();
-            }
-
-            if (timerAutoDown) {
-                timerAutoDown--;
-            }
-        }
-        
-        function processRandomizer() {
-            tRandomShape++;
-
-            if (tRandomShape >= DEFINE_T_SHAPES) {
-                tRandomShape -= DEFINE_T_SHAPES;
-            }
-        }
-        
-        function triggerKeyNewGame() {
-            key = DEFINE_KEY_NEW_GAME;
-            processKey();
-        }
-
-        function triggerKeyDown() {
-            key = DEFINE_KEY_DOWN;
-            processKey();
-        }
-        
-        function processTimeMs() {
-            tempA = $timeMs[0];
-            tempB = flags & DEFINE_FLAG_TIME_READY_READ;
-
-            if (!tempB) {
-                timeMsPrev = tempA;
-                flags = flags | DEFINE_FLAG_TIME_READY_SET;
-                return;
-            }
-
-            // on custom made CPU even when tempA overflows the diff will be still OK
-            tempB = (tempA - timeMsPrev) & DEFINE_WORD_MAX_VALUE;  // '& DEFINE_WORD_MAX_VALUE' not needed on real CPU
-
-            // REMOVE it on a real device - in JS it happens when the browser's tab is minimized or switched
-            if (tempB > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                // tempB = DEFINE_TIME_MS_PER_FRAME;
-            }
-
-            if (tempB < timeMsDiffMin) {
-                timeMsDiffMin = tempB;
-            }
-            
-            if (tempB > timeMsDiffMax) {
-                timeMsDiffMax = tempB;
-            }
-            
-            timeMsPrev = tempA;
-            timeMsAcc += tempB;
-        }
-        
-        function $setup() {
-            tRandomShape = DEFINE_T_RANDOM_SHAPE_INIT;
-            flags = 0;
-            timeMsAcc = 0;
-            timeMsDiffMin = DEFINE_WORD_MAX_VALUE;
-            timeMsDiffMax = 0;
-            triggerKeyNewGame();
-        }
-
-        function $loop() {
-            processTimeMs();
-
-            while (timeMsAcc >= DEFINE_TIME_MS_PER_FRAME) {
-                processKeypad();
-                processKey();
-                processAutoDown();
-                processRandomizer();
-                
-                timeMsAcc -= DEFINE_TIME_MS_PER_FRAME;
-            }
-            
-            // Debug on real device:
-            // TODO stop the game on real device and draw SLOW text on the board
-            $display[14] = timeMsDiffMin;
-            $display[15] = timeMsDiffMax;
-            
-            if (timeMsDiffMax > DEFINE_TIME_MS_LOOP_TOO_SLOW) {
-                for (y = 0; y < DEFINE_SIZE_Y - 2; y++) {
-                    $display[y] = DEFINE_ROW_FULL;
+                if (timerKeyRepeat) {
+                    timerKeyRepeat--;
                 }
-                simulationWrapper.stop('Game loop refresh rate too slow!!');  // in JavaScript
-                // while (true);                                              // on custom CPU
             }
-        }
 
-        // ---------------------------------------------------------------------------------------------------------
+            function processKeypadDown() {
+                x = keyDownRaw;  // x stores previous keyDownRaw just for the condition
+                keyDownRaw = $keypad & DEFINE.KEY_DOWN_MASK;
+
+                if (x === keyDownRaw) {
+                    keyDown = 0;
+
+                    if (keyDownRaw && timerKeyDown === 0) {
+                        keyDown = 1;
+                        timerKeyDown = DEFINE.REPEAT_RATE_DOWN;
+                    }
+                } else {
+                    keyDown = keyDownRaw;
+                    timerKeyDown = DEFINE.REPEAT_DELAY_DOWN;
+                }
+
+                if (timerKeyDown) {
+                    timerKeyDown--;
+                }
+            }
+
+            function processAutoDown() {
+                if (flagGameOver) {
+                    return;
+                }
+
+                if (keyDown) {
+                    timerAutoDown = autoDownDelay;
+                } else if (timerAutoDown === 0) {
+                    keyDown = 1;
+                    timerAutoDown = autoDownDelay;
+                }
+
+                if (timerAutoDown) {
+                    timerAutoDown--;
+                }
+            }
+
+            function processActions() {
+                if (!key && !keyDown) {
+                    return;
+                }
+
+                if (key === DEFINE.KEY_NEW_GAME) {
+                    actionNewGame();
+                    return;
+                }
+
+                if (flagGameOver) {
+                    return;
+                }
+
+                bErase();
+
+                if (key === DEFINE.KEY_LEFT) {
+                    actionLeft();
+                } else if (key === DEFINE.KEY_RIGHT) {
+                    actionRight();
+                } else if (key === DEFINE.KEY_ROTATE) {
+                    actionRotate();
+                }
+
+                if (keyDown) {
+                    actionDown();
+                }
+
+                updateFlagGrounded();
+                bDraw();
+            }
+
+            function processLock() {
+                if (flagGameOver || !flagGrounded) {
+                    return;
+                }
+
+                if (timerLock) {
+                    timerLock--;
+                    return;
+                }
+
+                displayFullRowsClear();
+                bNew();
+                bIsColliding();
+
+                if (a) {
+                    flagGameOver = 1;
+                } else {
+                    updateFlagGrounded();
+                }
+
+                bDraw();
+                timerAutoDown = autoDownDelay;
+            }
+
+            function processTimeMs() {
+                x = timeMsSnapshot;
+                timeMsSnapshot = $timeMs;
+
+                // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
+                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+            }
+
+            function processRandomizer() {
+                bRandomShape += DEFINE.B_SHAPES_STRIDE;
+
+                if (bRandomShape >= DEFINE.B_SHAPES_SCALED) {
+                    bRandomShape -= DEFINE.B_SHAPES_SCALED;
+                }
+            }
+
+            function $setup() {
+                bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
+                keyRaw = 0;
+                keyDownRaw = 0;
+                timerKeyRepeat = 0;
+                timerKeyDown = 0;
+                actionNewGame();
+
+                timeMsSnapshot = $timeMs;
+                timeMsAcc = 0;
+            }
+
+            function $loop() {
+                processTimeMs();
+                processRandomizer();
+
+                while (timeMsAcc >= DEFINE.TIME_MS_PER_FRAME) {
+                    processKeypad();
+                    processKeypadDown();
+                    processAutoDown();
+                    processActions();
+                    processLock();
+
+                    timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
+                }
+            }
+
+            // =========================================================================================================
+            // JS ADAPTER - bridges JS callers (SimulationWrapper, tests) to the bare-metal core above
+            // =========================================================================================================
+
+            if ($display.length !== DEFINE.SIZE_Y) {
+                $display.length = DEFINE.SIZE_Y;
+                $display.fill(DEFINE.ROW_EMPTY);
+            }
+
+            const maskWord = (name, value) => {
+                if (!Number.isInteger(value)) {
+                    throw new TypeError(`${name} (${value}) must be an integer`);
+                }
+
+                return value & DEFINE.WORD_MAX_VALUE;
+            };
+
+            return {
+                sizeX: DEFINE.SIZE_X,
+                sizeY: DEFINE.SIZE_Y,
+                timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
+                wordMaxValue: DEFINE.WORD_MAX_VALUE,
+                io: {
+                    getKeypad: () => $keypad,
+                    setKeypad: (value) => {
+                        $keypad = maskWord('keypad', value);
+                    },
+                    getDisplay: (row) => {
+                        if (!Number.isInteger(row) || row < 0 || row >= DEFINE.SIZE_Y) {
+                            throw new RangeError(`row (${row}) must be an integer between 0 and ${DEFINE.SIZE_Y - 1}`);
+                        }
+
+                        return $display[row];
+                    },
+                },
+                entry: {
+                    setup: (timeMs) => {
+                        $timeMs = maskWord('timeMs', timeMs);
+                        $setup();
+                    },
+                    loop: (timeMs) => {
+                        $timeMs = maskWord('timeMs', timeMs);
+                        $loop();
+                    },
+                },
+            };
+        }
+    </script>
+
+    <script>
+        'use strict';
 
         class SimulationWrapper {
-            inputKeys;
-            outputSizeX;
-            outputSizeY;
-            hooks;
-            loopCount;
-            frameCount;
-            debugTimeStepMs;
-            flagStop;
+            containerElement;
+            outputElement;
+            inputElement;
 
-            constructor(inputKeys, outputSizeX, outputSizeY, hooks, debugTimeStepMs) {
-                this.inputKeys = inputKeys;
-                this.outputSizeX = outputSizeX;
-                this.outputSizeY = outputSizeY;
-                this.hooks = hooks;
-                this.loopCount = 0;
-                this.frameCount = 0;
-                this.debugTimeStepMs = debugTimeStepMs;
-                this.flagStop = false;
+            outputPixelElements;
+            inputKeyElements;
+
+            lastDisplay;
+            lastKeypad;
+            activeSources;
+
+            containerId;
+            inputKeys;
+            program;
+
+            maxDeltaMs;
+            maxStepMs;
+            lastTime;
+            timeOffset;
+
+            constructor(config) {
+                this.outputPixelElements = [];
+                this.inputKeyElements = [];
+
+                this.lastDisplay = [];
+                this.lastKeypad = 0;
+                this.activeSources = [];
+
+                this.containerId = config.containerId;
+                this.inputKeys = config.inputKeys;
+                this.program = config.program;
+
+                this.maxDeltaMs = 250;
+                this.maxStepMs = Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
+                this.lastTime = null;
+                this.timeOffset = 0;
+
+                this.animationFrame = this.animationFrame.bind(this);
             }
 
             renderOutput() {
-                const outputPixelElements = document.querySelectorAll('#output div');
+                for (let y = 0; y < this.program.sizeY; y++) {
+                    const row = this.program.io.getDisplay(y);
+                    const prev = this.lastDisplay[y];
 
-                for (let y = 0; y < this.outputSizeY; y++) {
-                    for (let x = 0; x < this.outputSizeX; x++) {
-                        const bit = this.hooks.display[y] & (1 << (this.outputSizeX - 1 - x)) ? 1 : 0;
+                    if (row === prev) {
+                        continue;
+                    }
 
-                        outputPixelElements[y * this.outputSizeX + x].style.opacity = bit ? '1' : '0.05';
+                    const changed = row ^ prev;
+                    this.lastDisplay[y] = row;
+
+                    for (let x = 0; x < this.program.sizeX; x++) {
+                        const mask = 1 << (this.program.sizeX - 1 - x);
+                        if (changed & mask) {
+                            const pixel = this.outputPixelElements[y * this.program.sizeX + x];
+                            pixel.classList.toggle('active', Boolean(row & mask));
+                        }
                     }
                 }
             }
 
             renderInput() {
-                this.inputKeys.forEach((keyDefinition) => {
-                    const isHigh = (this.hooks.keypad[0] >>> keyDefinition.bit) & 1;
-                    const classList = document.querySelector(`#input div[code="${keyDefinition.code}"]`).classList;
+                const keypad = this.program.io.getKeypad();
 
-                    isHigh ? classList.add('pressed') : classList.remove('pressed');
+                if (keypad === this.lastKeypad) {
+                    return;
+                }
+                this.lastKeypad = keypad;
+
+                this.inputKeys.forEach((keyDefinition, index) => {
+                    const isHigh = Boolean((keypad >>> keyDefinition.bit) & 1);
+                    this.inputKeyElements[index].classList.toggle('pressed', isHigh);
+                });
+            }
+
+            createHTMLElementsOutput() {
+                this.containerElement.style.setProperty('--cols', this.program.sizeX);
+                this.containerElement.style.setProperty('--rows', this.program.sizeY);
+
+                this.outputElement = document.createElement('div');
+                this.outputElement.classList.add('output');
+                this.outputPixelElements = [];
+                this.lastDisplay = new Array(this.program.sizeY).fill(0);
+
+                for (let i = 0; i < this.program.sizeX * this.program.sizeY; i++) {
+                    const divElement = document.createElement('div');
+                    this.outputElement.append(divElement);
+                    this.outputPixelElements.push(divElement);
+                }
+
+                this.containerElement.append(this.outputElement);
+            }
+
+            createHTMLElementsInput() {
+                this.containerElement.style.setProperty('--keys', this.inputKeys.length);
+
+                this.inputElement = document.createElement('div');
+                this.inputElement.classList.add('input');
+                this.containerElement.append(this.inputElement);
+                this.inputKeyElements = [];
+                this.lastKeypad = 0;
+                this.activeSources = this.inputKeys.map(() => new Set());
+
+                this.inputKeys.forEach((keyDefinition) => {
+                    const inputKeyElement = document.createElement('button');
+                    const labelElement = document.createElement('span');
+
+                    inputKeyElement.type = 'button';
+                    labelElement.textContent = keyDefinition.label;
+
+                    if (keyDefinition.label.length === 1) {
+                        inputKeyElement.classList.add('icon');
+                    }
+
+                    if (keyDefinition.rotate) {
+                        labelElement.style.rotate = `${keyDefinition.rotate}deg`;
+                    }
+
+                    inputKeyElement.append(labelElement);
+                    this.inputElement.append(inputKeyElement);
+                    this.inputKeyElements.push(inputKeyElement);
                 });
             }
 
@@ -603,247 +940,520 @@
                 return ~(1 << position) & value;
             }
 
-            inputHandler(event, code, isUp) {
-                const keyDefinition = this.inputKeys.find(key => key.code === code);
+            inputHandler(event, code, isUp, source = code) {
+                const keyIndex = this.inputKeys.findIndex((key) => key.codes.includes(code));
 
-                if (keyDefinition) {
+                if (keyIndex === -1) {
+                    return;
+                }
+
+                if (event.cancelable) {
                     event.preventDefault();
-                    this.hooks.keypad[0] = isUp
-                        ? this.bitClear(this.hooks.keypad[0], keyDefinition.bit)
-                        : this.bitSet(this.hooks.keypad[0], keyDefinition.bit);
-                }
-            }
-
-            createHTMLElementsOutput() {
-                const outputElement = document.getElementById('output');
-                let divElement;
-
-                for (let i = 0; i < this.outputSizeX * this.outputSizeY; i++) {
-                    divElement = document.createElement('div');
-                    divElement.style.width = `${100 / this.outputSizeX}%`;
-                    divElement.style.paddingBottom = `${100 / this.outputSizeX}%`;
-                    outputElement.append(divElement);
                 }
 
-                divElement = document.createElement('div');
-                divElement.classList.add('clearfix');
-                outputElement.append(divElement);
-
-                if (this.hooks.display.length != this.outputSizeY) {                
-                    this.hooks.display.length = 0;
-                    for (let y = 0; y < this.outputSizeY; y++) {
-                        this.hooks.display.push(0);
-                    }
+                if (!isUp && event.repeat) {
+                    return;
                 }
-            }
 
-            createHTMLElementsInput() {
-                const inputElement = document.getElementById('input');
+                const sources = this.activeSources[keyIndex];
 
-                this.inputKeys.forEach((keyDefinition) => {
-                    const inputKeyElement = document.createElement('div');
+                if (isUp) {
+                    sources.delete(source);
+                } else {
+                    sources.add(source);
+                }
 
-                    inputKeyElement.setAttribute('code', keyDefinition.code);
-                    inputKeyElement.innerHTML = keyDefinition.label;
+                const { bit } = this.inputKeys[keyIndex];
+                const keypad = this.program.io.getKeypad();
+                this.program.io.setKeypad(
+                    sources.size > 0
+                        ? this.bitSet(keypad, bit)
+                        : this.bitClear(keypad, bit)
+                );
 
-                    inputElement.append(inputKeyElement);
-                });
+                this.renderInput();
             }
 
             registerEvents() {
-                document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
+                const clearKeypad = () => {
+                    this.activeSources.forEach((sources) => sources.clear());
+                    this.program.io.setKeypad(0);
+                    this.renderInput();
+                };
+
+                document.addEventListener('keydown', (event) => {
+                    if (event.ctrlKey || event.metaKey || event.altKey) {
+                        return;
+                    }
+                    this.inputHandler(event, event.code, false);
+                });
                 document.addEventListener('keyup', (event) => this.inputHandler(event, event.code, true));
+                window.addEventListener('blur', clearKeypad);
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') {
+                        clearKeypad();
+                    }
+                });
 
-                document.querySelectorAll('#input div').forEach((element) => {
-                    const code = element.getAttribute('code');
+                this.inputKeyElements.forEach((element, index) => {
+                    const code = this.inputKeys[index].codes[0];
+                    const onUp = (event) => this.inputHandler(event, code, true, `pointer:${event.pointerId}`);
 
-                    element.addEventListener('mousedown', (event) => this.inputHandler(event, code, false));
-                    element.addEventListener('mouseup', (event) => this.inputHandler(event, code, true));
-                    element.addEventListener('touchstart', (event) => this.inputHandler(event, code, false));
-                    element.addEventListener('touchend', (event) => this.inputHandler(event, code, true));
+                    element.addEventListener('pointerdown', (event) => {
+                        if (event.button !== 0) {
+                            return;
+                        }
+                        element.setPointerCapture(event.pointerId);
+                        this.inputHandler(event, code, false, `pointer:${event.pointerId}`);
+                    });
+                    element.addEventListener('pointerup', onUp);
+                    element.addEventListener('pointercancel', onUp);
+                    element.addEventListener('contextmenu', (event) => event.preventDefault());
                 });
             }
-            
-            callLoop(time) {
-                if (this.flagStop) {
-                    return;
-                }
-                this.hooks.timeMs[0] = Math.round(time);
-                this.hooks.loop();
-                this.loopCount++
+
+            callSetup(time) {
+                this.program.entry.setup(Math.round(time));
             }
-            
-            animationFrame(time) {
-                if (!this.debugTimeStepMs) {
+
+            callLoop(time) {
+                this.program.entry.loop(Math.round(time));
+            }
+
+            step(time) {
+                if (this.lastTime === null) {
+                    this.lastTime = time;
+                    this.callSetup(time);
                     this.callLoop(time);
+                } else {
+                    const prevTime = this.lastTime;
+                    const delta = time - prevTime;
+
+                    if (delta <= 0) {
+                        return;
+                    }
+
+                    this.lastTime = time;
+
+                    if (delta > this.maxDeltaMs || document.visibilityState === 'hidden') {
+                        this.timeOffset += delta;
+                        return;
+                    }
+
+                    const targetTime = time - this.timeOffset;
+                    let simTime = prevTime - this.timeOffset;
+
+                    while (simTime < targetTime) {
+                        simTime = Math.min(simTime + this.maxStepMs, targetTime);
+                        this.callLoop(simTime);
+                    }
                 }
 
                 this.renderOutput();
-                this.renderInput();
-                this.frameCount++;
-
-                requestAnimationFrame(this.animationFrame.bind(this));
             }
-            
-            stop(message) {
-                this.flagStop = true;
-                alert(message);
+
+            animationFrame(time) {
+                this.step(time);
+                requestAnimationFrame(this.animationFrame);
             }
 
             run() {
+                this.containerElement = document.getElementById(this.containerId);
+
+                if (!this.containerElement) {
+                    return;
+                }
+
+                this.containerElement.classList.add('simulation-wrapper');
                 this.createHTMLElementsOutput();
                 this.createHTMLElementsInput();
                 this.registerEvents();
 
-                this.hooks.setup();
-
-                requestAnimationFrame(this.animationFrame.bind(this));
-
-                if (this.debugTimeStepMs) {
-                    this.callLoop(this.loopCount * this.debugTimeStepMs);
-                    setInterval(() => this.callLoop(this.loopCount * this.debugTimeStepMs), 1000);
-                }
+                requestAnimationFrame(this.animationFrame);
             }
         }
-
-        const simulationWrapper = new SimulationWrapper(
-            [ 
-                { code: 'ArrowLeft',  label: '<',    bit: 1 }, // DEFINE_KEY_LEFT = 2
-                { code: 'ArrowUp',    label: 'R',    bit: 3 }, // DEFINE_KEY_ROTATE = 4
-                { code: 'Enter',      label: 'NEW',  bit: 4 }, // DEFINE_KEY_NEW_GAME = 5
-                { code: 'ArrowDown',  label: `\\/`,  bit: 0 }, // DEFINE_KEY_DOWN = 1
-                { code: 'ArrowRight', label: '>',    bit: 2 }  // DEFINE_KEY_RIGHT = 3
-            ],
-            DEFINE_SIZE_X, 
-            DEFINE_SIZE_Y,
-            {
-                timeMs: $timeMs,
-                keypad: $keypad,
-                display: $display,
-                setup: $setup,
-                loop: $loop
-            },
-            0
-        );
     </script>
 
     <style>
-        html {
+        :root {
+            --color-bg: #6e8573;
+            --color-surface: rgba(6, 16, 6, 0.06);
+            --color-ink: #061006;
+            --color-link-border: rgba(6, 16, 6, 0.4);
+            --color-link-hover: #7b9380;
+
+            --board-min-width: 200px;
+            --board-width: 340px;
+            --board-max-width: 440px;
+            --viewport-reserved: 112px;
+
+            --space-page: 16px;
+            --space-section: 12px;
+            --space-gap: 6px;
+            --space-simulations-gap: 24px;
+            --space-output: 4px;
+            --radius: 3px;
+
+            --border-output: 3px;
+            --border-input: 2px;
+            --border-link: 1px;
+
+            --pixel-border-min: 2px;
+            --pixel-border-ratio: 0.138;
+            --pixel-outer-margin: 0.026;
+            --pixel-inner-gap: 0.099;
+            --pixel-off-opacity: 0.05;
+
+            --font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+            --font-size-button: clamp(12px, 5cqw, 20px);
+            --font-size-icon: clamp(22px, 9.5cqw, 40px);
+            --font-size-footer: 12px;
+            --footer-line-height: 1.6;
+            --footer-opacity: 0.78;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
             margin: 0;
             padding: 0;
         }
 
         body {
-            margin: 0;
-            padding: 16px 0 0 0;
-            background-color: #758c7a;
-            color: #061006;
+            padding: var(--space-page);
+            background-color: var(--color-bg);
+            color: var(--color-ink);
+            font-family: var(--font-family);
         }
 
-        * {
-            box-sizing: border-box;
+        .simulations {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: var(--space-simulations-gap);
         }
 
-        #output {
-            outline: 3px solid #061006;
-            width: 304px;
-            margin: 0 auto;
-            position: relative;
-        }
+        .simulation-wrapper {
+            --cols: 8;
+            --rows: 16;
+            --keys: 5;
+            container-type: inline-size;
+            width: min(var(--board-width), 100%);
 
-        #output > div:not(.clearfix) {
-            position: relative;
-            float: left;
-        }
+            &.fit-viewport {
+                width: min(
+                    100%,
+                    clamp(
+                        var(--board-min-width),
+                        calc((100dvh - var(--viewport-reserved)) / (var(--rows) / var(--cols) + 1 / var(--keys))),
+                        var(--board-max-width)
+                    )
+                );
+            }
 
-        #output > div:not(.clearfix):before,
-        #output > div:not(.clearfix):after {
-            position: absolute;
-            content: ' ';
-        }
+            .output {
+                --cell: calc((100cqw - var(--border-output) * 2 - var(--space-output) * 2) / var(--cols));
+                display: grid;
+                grid-template-columns: repeat(var(--cols), 1fr);
+                grid-auto-rows: var(--cell);
+                padding: var(--space-output);
+                border: var(--border-output) solid var(--color-ink);
+                border-radius: var(--radius);
+                background-color: var(--color-surface);
+                contain: layout style paint;
 
-        #output > div:not(.clearfix):before {
-            border: 5px solid #061006;
-            bottom: 1px;
-            left: 1px;
-            right: 1px;
-            top: 1px;
-        }
+                & > div {
+                    margin: calc(var(--cell) * var(--pixel-outer-margin));
+                    border: max(
+                        var(--pixel-border-min),
+                        calc(var(--cell) * var(--pixel-border-ratio))
+                    ) solid var(--color-ink);
+                    padding: max(1px, calc(var(--cell) * var(--pixel-inner-gap)));
+                    background-color: var(--color-ink);
+                    background-clip: content-box;
+                    opacity: var(--pixel-off-opacity);
 
-        #output > div:not(.clearfix):after {
-            background-color: #061006;
-            bottom: 10px;
-            left: 10px;
-            right: 10px;
-            top: 10px;
-        }
+                    &.active {
+                        opacity: 0.999;
+                    }
+                }
+            }
 
-        .clearfix {
-            height: 0;
-            overflow: hidden;
-            clear: both;
-        }
+            .input {
+                margin-top: var(--space-section);
+                display: flex;
+                gap: var(--space-gap);
 
-        #input {
-            padding-top: 16px;
-            padding-bottom: 16px;
-            font-size: 0;
-            text-align: center;
-        }
+                & > button {
+                    flex: 1;
+                    min-width: 0;
+                    aspect-ratio: 1;
+                    padding: 0;
+                    background-color: var(--color-surface);
+                    color: inherit;
+                    font-family: inherit;
+                    font-size: var(--font-size-button);
+                    font-weight: bold;
+                    line-height: 1;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    border: var(--border-input) solid var(--color-ink);
+                    border-radius: var(--radius);
+                    cursor: pointer;
 
-        #input > div {
-            box-sizing: border-box;
-            width: 40px;
-            height: 40px;
-            margin: 0 4px 4px 0;
-            background-color: #06100605;
-            font-size: 13px;
-            font-weight: bold;
-            line-height: 1em;
-            padding-top: 12px;
-            display: inline-block;
+                    user-select: none;
+                    -webkit-user-select: none;
+                    -webkit-touch-callout: none;
+                    touch-action: none;
 
-            border: 1px solid #758c7a;
-            outline: 1px solid #061006;
+                    &.icon {
+                        font-size: var(--font-size-icon);
+                    }
 
-            text-align: center;
-            cursor: pointer;
-            
-            user-select: none;
-            -webkit-user-select: none;
-            -webkit-touch-callout: none;
-            touch-action: manipulation;
-        }
+                    &.pressed {
+                        background-color: var(--color-ink);
+                        color: var(--color-bg);
+                    }
 
-        #input > div.pressed {
-            background-color: #061006;
-            color: #758c7a;
+                    &:focus-visible {
+                        outline: var(--border-input) solid var(--color-ink);
+                        outline-offset: 2px;
+                    }
+                }
+            }
         }
 
         footer {
+            margin-top: var(--space-section);
             text-align: center;
+            font-size: var(--font-size-footer);
+            line-height: var(--footer-line-height);
+            opacity: var(--footer-opacity);
+
+            a {
+                color: var(--color-ink);
+                text-decoration: none;
+                border-bottom: var(--border-link) solid var(--color-link-border);
+
+                &:hover {
+                    border-bottom-color: var(--color-link-hover);
+                }
+            }
         }
 
-        footer a {
-            color: black;
+        .fps-probe {
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            z-index: 9999;
+            width: min(320px, calc(100vw - 32px));
+            padding: 14px 18px;
+            border: var(--border-input) solid var(--color-bg);
+            border-radius: 10px;
+            background-color: var(--color-ink);
+            color: var(--color-bg);
+            font-size: 18px;
+            font-weight: bold;
+            line-height: 1.35;
+            text-align: center;
+            white-space: nowrap;
+            pointer-events: none;
+            transform: translate3d(-50%, -50%, 0);
+
+            .track {
+                height: 12px;
+                margin-top: 10px;
+                border: var(--border-input) solid var(--color-bg);
+                border-radius: 4px;
+                overflow: hidden;
+            }
+
+            .fill {
+                width: 100%;
+                height: 100%;
+                background-color: var(--color-bg);
+                transform: scaleX(0);
+                transform-origin: left center;
+                will-change: transform;
+            }
         }
     </style>
+
+    <script>
+        'use strict';
+
+        const COMMON_FPS = [30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 500, 540, 750, 1000];
+
+        function snapFps(rawFps) {
+            const closest = COMMON_FPS.reduce((best, rate) => (
+                Math.abs(rawFps - rate) < Math.abs(rawFps - best) ? rate : best
+            ));
+            const tolerance = Math.max(4, closest * 0.03);
+
+            return Math.abs(rawFps - closest) <= tolerance ? closest : Math.round(rawFps);
+        }
+
+        function detectStartupFps(sampleFrames = 60, fallbackFps = 60) {
+            return new Promise((resolve) => {
+                const probe = document.createElement('div');
+                probe.className = 'fps-probe';
+                probe.setAttribute('aria-live', 'polite');
+                probe.innerHTML = '<div>Detecting FPS...</div><div class="track"><div class="fill"></div></div>';
+
+                const fill = probe.querySelector('.fill');
+                document.body.append(probe);
+
+                const deltas = [];
+                const maxSkipped = 10;
+                let skipped = 0;
+                let prevTime = null;
+
+                function step(now) {
+                    if (prevTime !== null) {
+                        const dt = now - prevTime;
+
+                        if (dt > 0.4 && dt < 200) {
+                            deltas.push(dt);
+                        } else {
+                            skipped++;
+                        }
+                    }
+
+                    prevTime = now;
+                    fill.style.transform = `scaleX(${Math.min(1, deltas.length / sampleFrames)})`;
+
+                    if (deltas.length < sampleFrames && skipped < maxSkipped) {
+                        requestAnimationFrame(step);
+                        return;
+                    }
+
+                    probe.remove();
+
+                    if (deltas.length === 0) {
+                        resolve(fallbackFps);
+                        return;
+                    }
+
+                    deltas.sort((a, b) => a - b);
+
+                    const medianMs = deltas[Math.floor(deltas.length / 2)];
+                    const rawFps = 1000 / medianMs;
+                    const snappedFps = snapFps(rawFps);
+                    const clampedFps = Math.min(1000, Math.max(1, snappedFps));
+
+                    resolve(clampedFps);
+                }
+
+                requestAnimationFrame(step);
+            });
+        }
+
+        function watchFps(onUpdate, intervalMs = 1000) {
+            let frames = 0;
+            let lastTime = null;
+
+            function tick(now) {
+                if (lastTime === null) {
+                    lastTime = now;
+                } else {
+                    frames++;
+                    const elapsed = now - lastTime;
+
+                    if (elapsed >= intervalMs) {
+                        onUpdate(Math.round((frames * 1000) / elapsed));
+                        frames = 0;
+                        lastTime = now;
+                    }
+                }
+
+                requestAnimationFrame(tick);
+            }
+
+            requestAnimationFrame(tick);
+        }
+    </script>
+
+    <script>
+        'use strict';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const gameFpsElement = document.getElementById('fps-game');
+            const gameMsElement  = document.getElementById('ms-game');
+            const displayElement = document.getElementById('fps-display');
+
+            const fpsOverride = null;  // set to null to use monitor refresh rate
+            const targetFps = fpsOverride ?? await detectStartupFps();
+            const ARROW = '\u25BC';
+
+            const simulationWrappers = [
+                'simulation-wrapper-1',
+                // 'simulation-wrapper-2',
+            ].map((containerId) => new SimulationWrapper({
+                containerId,
+                inputKeys: [
+                    { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  },  // KEY_LEFT      = 1
+                    { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              },  // KEY_ROTATE    = 3
+                    { codes: ['Space'             ], label: 'NEW', bit: 4              },  // KEY_NEW_GAME  = 4
+                    { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              },  // KEY_DOWN_MASK = 0b00001
+                    { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT     = 2
+                ],
+                program: createBareBlocks({
+                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range, for 60 fps you can go as low as 6-bit
+                    sizeX: 8,
+                    sizeY: 16,
+                    targetFps,
+                }),
+            }));
+
+            simulationWrappers.forEach((wrapper) => wrapper.run());
+
+            if (simulationWrappers.length > 0) {
+                const { timeMsPerFrame } = simulationWrappers[0].program;
+
+                if (gameFpsElement) {
+                    gameFpsElement.textContent = (1000 / timeMsPerFrame).toFixed(1);
+                }
+
+                if (gameMsElement) {
+                    gameMsElement.textContent = timeMsPerFrame;
+                }
+            }
+
+            if (displayElement) {
+                watchFps((fps) => {
+                    displayElement.textContent = fps;
+                });
+            }
+        });
+    </script>
 </head>
 
-<body onload="simulationWrapper.run()">
-<div id="output"></div>
-<div id="input"></div>
+<body>
+    <main class="simulations">
+        <div id="simulation-wrapper-1" class="fit-viewport"></div>
+        <!-- <div id="simulation-wrapper-2" class="fit-viewport"></div> -->
+    </main>
 
-<footer>
-    <div>
-        Use arrows & Enter
-    </div>
-
-    <div>
-        <a href="https://github.com/robertrypula/simple-tetris" target="_blank">
-            https://github.com/robertrypula/simple-tetris
-        </a>
-    </div>
-</footer>
+    <footer>
+        <div>
+            Use Arrows/WSAD &amp; Space
+        </div>
+        <div>
+            Game: <span id="fps-game">--</span> fps (<span id="ms-game">--</span> ms)
+            |
+            Display: <span id="fps-display">--</span> fps
+        </div>
+        <div>
+            <a href="https://github.com/robertrypula/bare-blocks" target="_blank" rel="noopener noreferrer">
+                https://github.com/robertrypula/bare-blocks
+            </a>
+        </div>
+    </footer>
 </body>
 </html>
