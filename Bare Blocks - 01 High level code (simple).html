@@ -17,32 +17,39 @@
         //                              Bare Blocks Game
         //
         // Under the hood
+        // - Core written in plain, un-sugared JS so it's easy to port to C, microcontrollers, or homemade CPU
         // - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
+        // - Only global variables - no function parameters or return values, no local variables
+        // - Unsigned integers only - no multiplication or division in the core
         // - Tiny RAM footprint:
         //     - 23 variables
         //     - 1 word per display row (16 row variables by default)
         //     - $keypad and $timeMs I/O registers
         // - Tiny ROM footprint:
         //     - 112 4-bit entries for block shapes (packable into 56 bytes on 8-bit or 28 words on 16-bit)
-        // - Unsigned integers only - no multiplication, division, or stack variables in the core
-        // - Core written in plain, un-sugared JS so it's easy to port to C, microcontrollers, or assembly
+        // - Tiny Program Counter stack (no recursion):
+        //     - 28 functions: 18 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
+        //     - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
         // - Configurable word size, display dimensions, and target FPS
         //
         // Gameplay
         // - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
         // - Lock delay with a move limit (so you can't stall forever on a ledge)
-        // - Separate repeat timer for DOWN (instead of full last-key-wins) so you can move diagonally in one frame
+        // - Separate repeat timer for DOWN so you can move diagonally in one frame
         // - Simple loop-cycle piece randomizer (no PRNG state needed)
         //
         // Skipped to keep it small and fast
-        // - No score, level, or line counters (drop speed just ramps up directly as rows are cleared)
+        // - No score, level, or line counters (game speeds up linearly as rows are cleared)
         // - No next-piece preview or hold slot
         // - No hard drop or ghost piece
-        // - No full last-key-wins (LKW) support
+        // - No full last-key-wins (LKW) support (a separate repeat timer for DOWN works well and is simpler)
         // - No full SRS kick tables or T-spin rules (just simple left/right wall kicks)
         // - No 7-bag randomizer (uses free-running loop cycles instead of a shuffled bag)
         // - No sound, pause state, or line-clear animations
         //
+        // Project started a long time ago in 2022 as an experiment with redux-style
+        // programming. It evolved into something that is as close as possible
+        // to the bare metal homemade CPU or microcontrollers.
         // If you find this code useful, please star the project on GitHub -
         // it really gives me a kick to build more stuff like this. Thanks! :)
         //
@@ -67,10 +74,10 @@
                 config[name] = value;
             };
 
+            initInt('targetFps', 60, 1, 1000);
             initInt('wordSize',  30, 6, 30);
             initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
             initInt('sizeY',     16, 6, 60);
-            initInt('targetFps', 60, 1, 1000);
 
             const timeMsPerFrame = Math.round(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
@@ -134,9 +141,11 @@
             DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_SHAPE_I               = 0 * DEFINE.B_SHAPES_STRIDE;
             DEFINE.B_RANDOM_SHAPE_INIT     = DEFINE.B_SHAPE_I;
+            DEFINE.B_ROTATION_NORTH        = 0;
+            DEFINE.B_ROTATION_SOUTH        = 2;
             DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
             DEFINE.B_NEW_Y                 = 0;
-            DEFINE.B_NEW_R                 = 0;
+            DEFINE.B_NEW_R                 = DEFINE.B_ROTATION_NORTH;
 
             // keypad (bit 0 = DOWN channel; bits 1..4 = decoded key 1..4)
             DEFINE.KEY_DOWN_MASK           = 0b00001;
@@ -174,11 +183,12 @@
             // =========================================================================================================
             //
             // '$' prefix = memory-mapped I/O
-            // footprint: 23 state words + SIZE_Y display rows + keypad/timeMs registers
+            // footprint: timeMs/keypad + SIZE_Y display rows + 23 words (4 scratch + 19 state)
 
             // I/O
+            let $timeMs = 0;
             let $keypad = 0;
-            let $display = [  // default 16 rows; resized below when length !== SIZE_Y
+            let $display = [  // default 16 rows; resized when length !== SIZE_Y
                 0b00000000,   // row #0
                 0b00000000,   // row #1
                 0b00000000,   // row #2
@@ -196,9 +206,8 @@
                 0b00000000,   // row #14
                 0b00000000,   // row #15
             ];
-            let $timeMs = 0;
 
-            // scratch / CPU registers
+            // scratch
             let a = 0;                 // accumulator / parameter / return value
             let i = 0;                 // loop counter
             let x = 0;                 // pixel X or temp
@@ -216,17 +225,17 @@
             let keyRaw = 0;
             let keyDown = 0;
             let keyDownRaw = 0;
-            let timeMsSnapshot = 0;
-            let timeMsAcc = 0;
             let timerKeyRepeat = 0;
             let timerKeyDown = 0;
             let timerAutoDown = 0;
             let timerLock = 0;
             let autoDownDelay = 0;
             let lockMovesRemaining = 0;
+            let timeMsSnapshot = 0;
+            let timeMsAcc = 0;
 
             // =========================================================================================================
-            // CONSTANTS - stored in data ROM (unpacked 28x4 layout for two 6-bits pointers, each 4-bit entry = 0bXXYY)
+            // CONSTANTS - stored in data ROM (28x4 layout for two 6-bit pointers, each 4-bit entry = 0bXXYY)
             // =========================================================================================================
             //
             // Word size vs ROM organization:
@@ -300,6 +309,54 @@
             // =========================================================================================================
             //
             // '$' prefix = entry points ($setup, $loop)
+            //
+            // Call summary (28 functions: 18 GOTO, 8 CALL/RET, 2 entry points; 45 call sites; zero recursion):
+            //
+            // function             | calls | mode     | called by
+            // ---------------------+-------+----------+-------------------------------------------------------------
+            // pixelSet             |     1 | GOTO     | bDraw
+            // pixelClear           |     1 | GOTO     | bErase
+            // pixelRead            |     1 | GOTO     | bIsColliding
+            // displayFill          |     1 | GOTO     | actionNewGame
+            // displayFullRowsClear |     1 | GOTO     | processLock
+            // bGetXY               |     3 | CALL/RET | bDraw, bErase, bIsColliding
+            // bDraw                |     3 | CALL/RET | actionNewGame, processActions, processLock
+            // bErase               |     1 | GOTO     | processActions
+            // bIsColliding         |    10 | CALL/RET | updateFlagGrounded, actionLeft, actionRight,
+            //                      |       |          | 5x actionRotate, actionDown, processLock
+            // bNew                 |     2 | CALL/RET | actionNewGame, processLock
+            // updateFlagGrounded   |     2 | CALL/RET | processActions, processLock
+            // updateTimerLock      |     3 | CALL/RET | actionLeft, actionRight, actionRotate
+            // actionNewGame        |     2 | CALL/RET | processActions, $setup
+            // actionLeft           |     1 | GOTO     | processActions
+            // actionRight          |     1 | GOTO     | processActions
+            // actionRotate         |     1 | GOTO     | processActions
+            // actionDown           |     1 | GOTO     | processActions
+            // updateKeyRaw         |     1 | GOTO     | processKeypad
+            // updateTimerKeyRepeat |     2 | CALL/RET | 2x processKeypad
+            // processKeypad        |     1 | GOTO     | $loop
+            // processKeypadDown    |     1 | GOTO     | $loop
+            // processAutoDown      |     1 | GOTO     | $loop
+            // processActions       |     1 | GOTO     | $loop
+            // processLock          |     1 | GOTO     | $loop
+            // processTimeMs        |     1 | GOTO     | $loop
+            // processRandomizer    |     1 | GOTO     | $loop
+            // $setup               |     - | entry    | (excluded from stack depth)
+            // $loop                |     - | entry    | (excluded from stack depth)
+            //
+            // Max PC stack depth:
+            //
+            // stack | CALL/RET chain                               | entered from (via GOTO / top-level)
+            // ------+----------------------------------------------+---------------------------------------------
+            //   3   | actionNewGame -> bDraw -> bGetXY             | $setup, processActions
+            //   3   | updateFlagGrounded -> bIsColliding -> bGetXY | processActions, processLock
+            //   2   | actionNewGame -> bNew                        | $setup, processActions
+            //   2   | bIsColliding -> bGetXY                       | actionLeft/Right/Rotate/Down, processLock
+            //   2   | bDraw -> bGetXY                              | processActions, processLock
+            //   1   | updateTimerKeyRepeat                         | processKeypad
+            //   1   | updateTimerLock                              | actionLeft/Right/Rotate
+            //   1   | bGetXY                                       | bErase
+            //   1   | bNew                                         | processLock
 
             function pixelSet() {
                 a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
@@ -417,22 +474,7 @@
                 }
             }
 
-            function bLock() {
-                displayFullRowsClear();
-                bNew();
-                bIsColliding();
-
-                if (a) {
-                    flagGameOver = 1;
-                } else {
-                    updateFlagGrounded();
-                }
-
-                bDraw();
-                timerAutoDown = autoDownDelay;
-            }
-
-            function resetTimerLock() {
+            function updateTimerLock() {
                 if (timerLock < DEFINE.LOCK_DELAY) {
                     if (lockMovesRemaining) {
                         timerLock = DEFINE.LOCK_DELAY;
@@ -460,7 +502,7 @@
                 if (a) {
                     bX++;
                 } else {
-                    resetTimerLock();
+                    updateTimerLock();
                 }
             }
 
@@ -471,7 +513,7 @@
                 if (a) {
                     bX--;
                 } else {
-                    resetTimerLock();
+                    updateTimerLock();
                 }
             }
 
@@ -496,13 +538,13 @@
                 }
 
                 if (a && bS === DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
-                    if (bR === 0) {
+                    if (bR === DEFINE.B_ROTATION_NORTH) {
                         bX -= 2;
                         bIsColliding();
                         if (a) {
                             bX += 2;
                         }
-                    } else if (bR === 2) {
+                    } else if (bR === DEFINE.B_ROTATION_SOUTH) {
                         bX += 2;
                         bIsColliding();
                         if (a) {
@@ -514,7 +556,7 @@
                 if (a) {
                     bR = (bR + 3) & 0x3;  // equivalent to decrementing but without going negative
                 } else {
-                    resetTimerLock();
+                    updateTimerLock();
                 }
             }
 
@@ -612,7 +654,7 @@
                 }
             }
 
-            function processKey() {
+            function processActions() {
                 if (!key && !keyDown) {
                     return;
                 }
@@ -649,11 +691,23 @@
                     return;
                 }
 
-                if (timerLock === 0) {
-                    bLock();
-                } else {
+                if (timerLock) {
                     timerLock--;
+                    return;
                 }
+
+                displayFullRowsClear();
+                bNew();
+                bIsColliding();
+
+                if (a) {
+                    flagGameOver = 1;
+                } else {
+                    updateFlagGrounded();
+                }
+
+                bDraw();
+                timerAutoDown = autoDownDelay;
             }
 
             function processTimeMs() {
@@ -693,7 +747,7 @@
                     processKeypad();
                     processKeypadDown();
                     processAutoDown();
-                    processKey();
+                    processActions();
                     processLock();
 
                     timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
@@ -704,8 +758,10 @@
             // JS ADAPTER - bridges JS callers (SimulationWrapper, tests) to the bare-metal core above
             // =========================================================================================================
 
-            $display.length = DEFINE.SIZE_Y;
-            $display.fill(DEFINE.ROW_EMPTY);
+            if ($display.length !== DEFINE.SIZE_Y) {
+                $display.length = DEFINE.SIZE_Y;
+                $display.fill(DEFINE.ROW_EMPTY);
+            }
 
             const maskWord = (name, value) => {
                 if (!Number.isInteger(value)) {
@@ -760,6 +816,7 @@
 
             lastDisplay;
             lastKeypad;
+            activeSources;
 
             containerId;
             inputKeys;
@@ -776,6 +833,7 @@
 
                 this.lastDisplay = [];
                 this.lastKeypad = 0;
+                this.activeSources = [];
 
                 this.containerId = config.containerId;
                 this.inputKeys = config.inputKeys;
@@ -851,6 +909,7 @@
                 this.containerElement.append(this.inputElement);
                 this.inputKeyElements = [];
                 this.lastKeypad = 0;
+                this.activeSources = this.inputKeys.map(() => new Set());
 
                 this.inputKeys.forEach((keyDefinition) => {
                     const inputKeyElement = document.createElement('button');
@@ -881,10 +940,10 @@
                 return ~(1 << position) & value;
             }
 
-            inputHandler(event, code, isUp) {
-                const keyDefinition = this.inputKeys.find(key => key.code === code);
+            inputHandler(event, code, isUp, source = code) {
+                const keyIndex = this.inputKeys.findIndex((key) => key.codes.includes(code));
 
-                if (!keyDefinition) {
+                if (keyIndex === -1) {
                     return;
                 }
 
@@ -896,11 +955,20 @@
                     return;
                 }
 
+                const sources = this.activeSources[keyIndex];
+
+                if (isUp) {
+                    sources.delete(source);
+                } else {
+                    sources.add(source);
+                }
+
+                const { bit } = this.inputKeys[keyIndex];
                 const keypad = this.program.io.getKeypad();
                 this.program.io.setKeypad(
-                    isUp
-                        ? this.bitClear(keypad, keyDefinition.bit)
-                        : this.bitSet(keypad, keyDefinition.bit)
+                    sources.size > 0
+                        ? this.bitSet(keypad, bit)
+                        : this.bitClear(keypad, bit)
                 );
 
                 this.renderInput();
@@ -908,11 +976,17 @@
 
             registerEvents() {
                 const clearKeypad = () => {
+                    this.activeSources.forEach((sources) => sources.clear());
                     this.program.io.setKeypad(0);
                     this.renderInput();
                 };
 
-                document.addEventListener('keydown', (event) => this.inputHandler(event, event.code, false));
+                document.addEventListener('keydown', (event) => {
+                    if (event.ctrlKey || event.metaKey || event.altKey) {
+                        return;
+                    }
+                    this.inputHandler(event, event.code, false);
+                });
                 document.addEventListener('keyup', (event) => this.inputHandler(event, event.code, true));
                 window.addEventListener('blur', clearKeypad);
                 document.addEventListener('visibilitychange', () => {
@@ -922,15 +996,15 @@
                 });
 
                 this.inputKeyElements.forEach((element, index) => {
-                    const { code } = this.inputKeys[index];
-                    const onUp = (event) => this.inputHandler(event, code, true);
+                    const code = this.inputKeys[index].codes[0];
+                    const onUp = (event) => this.inputHandler(event, code, true, `pointer:${event.pointerId}`);
 
                     element.addEventListener('pointerdown', (event) => {
                         if (event.button !== 0) {
                             return;
                         }
                         element.setPointerCapture(event.pointerId);
-                        this.inputHandler(event, code, false);
+                        this.inputHandler(event, code, false, `pointer:${event.pointerId}`);
                     });
                     element.addEventListener('pointerup', onUp);
                     element.addEventListener('pointercancel', onUp);
@@ -1315,6 +1389,7 @@
 
             const fpsOverride = null;  // set to null to use monitor refresh rate
             const targetFps = fpsOverride ?? await detectStartupFps();
+            const ARROW = '\u25BC';
 
             const simulationWrappers = [
                 'simulation-wrapper-1',
@@ -1322,14 +1397,14 @@
             ].map((containerId) => new SimulationWrapper({
                 containerId,
                 inputKeys: [
-                    { code: 'ArrowLeft',  label: '\u25BC', bit: 1, rotate: 90  },  // DEFINE.KEY_LEFT      = 1
-                    { code: 'ArrowUp',    label: 'R',      bit: 3              },  // DEFINE.KEY_ROTATE    = 3
-                    { code: 'Space',      label: 'NEW',    bit: 4              },  // DEFINE.KEY_NEW_GAME  = 4
-                    { code: 'ArrowDown',  label: '\u25BC', bit: 0              },  // DEFINE.KEY_DOWN_MASK = 0b00001
-                    { code: 'ArrowRight', label: '\u25BC', bit: 2, rotate: -90 },  // DEFINE.KEY_RIGHT     = 2
+                    { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  },  // KEY_LEFT      = 1
+                    { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              },  // KEY_ROTATE    = 3
+                    { codes: ['Space'             ], label: 'NEW', bit: 4              },  // KEY_NEW_GAME  = 4
+                    { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              },  // KEY_DOWN_MASK = 0b00001
+                    { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT     = 2
                 ],
                 program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range from detectStartupFps()
+                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range, for 60 fps you can go as low as 6-bit
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
@@ -1367,7 +1442,7 @@
 
     <footer>
         <div>
-            Use Arrows &amp; Space to play
+            Use Arrows/WSAD &amp; Space
         </div>
         <div>
             Game: <span id="fps-game">--</span> fps (<span id="ms-game">--</span> ms)
