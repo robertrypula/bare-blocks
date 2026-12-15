@@ -20,7 +20,11 @@
         // - Core written in plain, un-sugared JS so it's easy to port to C, microcontrollers, or homemade CPU
         // - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
         // - Only global variables - no function parameters or return values, no local variables
-        // - Unsigned integers only - no multiplication or division in the core
+        // - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=):
+        //     - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
+        //     - Comparisons: ==, !=, <, <= (no >, >=)
+        //       NOTE: != is used only in two places and can be easily removed by inverting the condition
+        //     - Conditions optimized for a single JZ (jump-if-zero) instruction
         // - Tiny RAM footprint:
         //     - 23 variables
         //     - 1 word per display row (16 row variables by default)
@@ -28,7 +32,7 @@
         // - Tiny ROM footprint:
         //     - 112 4-bit entries for block shapes (packable into 56 bytes on 8-bit or 28 words on 16-bit)
         // - Tiny Program Counter stack (no recursion):
-        //     - 28 functions: 18 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
+        //     - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
         //     - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
         // - Configurable word size, display dimensions, and target FPS
         //
@@ -165,6 +169,7 @@
             DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 125  100  59  50  25  20   10    5     1
             DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
             DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);       // frames:   2    2   1   1   1   1    1    1     1
+            DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
             DEFINE.LOCK_DELAY              = msToFrames(500);      // frames:  63   50  29  25  13  10    5    3     1
             DEFINE.LOCK_MOVES_MAX          = 15;
 
@@ -310,20 +315,22 @@
             //
             // '$' prefix = entry points ($setup, $loop)
             //
-            // Call summary (28 functions: 18 GOTO, 8 CALL/RET, 2 entry points; 45 call sites; zero recursion):
+            // Call summary (30 functions: 20 GOTO, 8 CALL/RET, 2 entry points; 47 call sites; zero recursion):
             //
             // function             | calls | mode     | called by
             // ---------------------+-------+----------+-------------------------------------------------------------
             // pixelSet             |     1 | GOTO     | bDraw
             // pixelClear           |     1 | GOTO     | bErase
             // pixelRead            |     1 | GOTO     | bIsColliding
-            // displayFill          |     1 | GOTO     | actionNewGame
+            // updateAutoDownDelay  |     1 | GOTO     | displayFullRowsClear
             // displayFullRowsClear |     1 | GOTO     | processLock
+            // displayFill          |     1 | GOTO     | actionNewGame
             // bGetXY               |     3 | CALL/RET | bDraw, bErase, bIsColliding
             // bDraw                |     3 | CALL/RET | actionNewGame, processActions, processLock
             // bErase               |     1 | GOTO     | processActions
-            // bIsColliding         |    10 | CALL/RET | updateFlagGrounded, actionLeft, actionRight,
-            //                      |       |          | 5x actionRotate, actionDown, processLock
+            // bIsColliding         |    10 | CALL/RET | 4x bWallKick, updateFlagGrounded, actionLeft,
+            //                      |       |          | actionRight, actionRotate, actionDown, processLock
+            // bWallKick            |     1 | GOTO     | actionRotate
             // bNew                 |     2 | CALL/RET | actionNewGame, processLock
             // updateFlagGrounded   |     2 | CALL/RET | processActions, processLock
             // updateTimerLock      |     3 | CALL/RET | actionLeft, actionRight, actionRotate
@@ -344,14 +351,15 @@
             // $setup               |     - | entry    | (excluded from stack depth)
             // $loop                |     - | entry    | (excluded from stack depth)
             //
-            // Max PC stack depth:
+            // Max PC stack depth: 3 (CALL/RET only, fits a 2-bit stack pointer)
             //
             // stack | CALL/RET chain                               | entered from (via GOTO / top-level)
             // ------+----------------------------------------------+---------------------------------------------
             //   3   | actionNewGame -> bDraw -> bGetXY             | $setup, processActions
             //   3   | updateFlagGrounded -> bIsColliding -> bGetXY | processActions, processLock
             //   2   | actionNewGame -> bNew                        | $setup, processActions
-            //   2   | bIsColliding -> bGetXY                       | actionLeft/Right/Rotate/Down, processLock
+            //   2   | bIsColliding -> bGetXY                       | bWallKick, actionLeft/Right/Rotate/Down,
+            //       |                                              | processLock
             //   2   | bDraw -> bGetXY                              | processActions, processLock
             //   1   | updateTimerKeyRepeat                         | processKeypad
             //   1   | updateTimerLock                              | actionLeft/Right/Rotate
@@ -375,7 +383,7 @@
 
             function pixelRead() {
                 // no '< 0' check needed - unsigned wraparound in bGetXY() maps negatives to high values
-                if (x >= DEFINE.SIZE_X || y >= DEFINE.SIZE_Y) {
+                if (DEFINE.SIZE_X <= x || DEFINE.SIZE_Y <= y) {
                     a = 1;
                     return;
                 }
@@ -385,9 +393,11 @@
                 a = a & $display[y];
             }
 
-            function displayFill() {
-                for (y = 0; y < DEFINE.SIZE_Y; y++) {
-                    $display[y] = a;
+            function updateAutoDownDelay() {
+                if (DEFINE.AUTO_DOWN_DELAY_CLAMP < autoDownDelay) {
+                    autoDownDelay -= DEFINE.AUTO_DOWN_DELAY_STEP;
+                } else {
+                    autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MIN;
                 }
             }
 
@@ -395,16 +405,12 @@
                 i = DEFINE.SIZE_Y;
                 y = DEFINE.SIZE_Y;
 
-                while (i > 0) {
+                while (0 < i) {
                     i--;
                     a = $display[i];
 
                     if (a === DEFINE.ROW_FULL) {
-                        if (autoDownDelay > DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP) {
-                            autoDownDelay -= DEFINE.AUTO_DOWN_DELAY_STEP;
-                        } else {
-                            autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MIN;
-                        }
+                        updateAutoDownDelay();
                     } else {
                         y--;
                         if (i !== y) {
@@ -413,9 +419,15 @@
                     }
                 }
 
-                while (y > 0) {
+                while (0 < y) {
                     y--;
                     $display[y] = DEFINE.ROW_EMPTY;
+                }
+            }
+
+            function displayFill() {
+                for (y = 0; y < DEFINE.SIZE_Y; y++) {
+                    $display[y] = a;
                 }
             }
 
@@ -453,6 +465,42 @@
                 }
             }
 
+            function bWallKick() {
+                bX--;  // wall kick left 1
+                bIsColliding();
+                if (!a) {
+                    return;
+                }
+                bX++;
+
+                bX++;  // wall kick right 1
+                bIsColliding();
+                if (!a) {
+                    return;
+                }
+                bX--;
+
+                if (bS !== DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
+                    return;
+                }
+
+                if (bR === DEFINE.B_ROTATION_NORTH) {
+                    bX -= 2;
+                    bIsColliding();
+                    if (!a) {
+                        return;
+                    }
+                    bX += 2;
+                } else if (bR === DEFINE.B_ROTATION_SOUTH) {
+                    bX += 2;
+                    bIsColliding();
+                    if (!a) {
+                        return;
+                    }
+                    bX -= 2;
+                }
+            }
+
             function bNew() {
                 bX = DEFINE.B_NEW_X;
                 bY = DEFINE.B_NEW_Y;
@@ -475,11 +523,9 @@
             }
 
             function updateTimerLock() {
-                if (timerLock < DEFINE.LOCK_DELAY) {
-                    if (lockMovesRemaining) {
-                        timerLock = DEFINE.LOCK_DELAY;
-                        lockMovesRemaining--;
-                    }
+                if ((timerLock < DEFINE.LOCK_DELAY) && lockMovesRemaining) {
+                    timerLock = DEFINE.LOCK_DELAY;
+                    lockMovesRemaining--;
                 }
             }
 
@@ -521,36 +567,8 @@
                 bR = (bR + 1) & 0x3;
                 bIsColliding();
 
-                if (a) {  // wall kick left 1
-                    bX--;
-                    bIsColliding();
-                    if (a) {
-                        bX++;
-                    }
-                }
-
-                if (a) {  // wall kick right 1
-                    bX++;
-                    bIsColliding();
-                    if (a) {
-                        bX--;
-                    }
-                }
-
-                if (a && bS === DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
-                    if (bR === DEFINE.B_ROTATION_NORTH) {
-                        bX -= 2;
-                        bIsColliding();
-                        if (a) {
-                            bX += 2;
-                        }
-                    } else if (bR === DEFINE.B_ROTATION_SOUTH) {
-                        bX += 2;
-                        bIsColliding();
-                        if (a) {
-                            bX -= 2;
-                        }
-                    }
+                if (a) {
+                    bWallKick();
                 }
 
                 if (a) {
@@ -722,7 +740,7 @@
             function processRandomizer() {
                 bRandomShape += DEFINE.B_SHAPES_STRIDE;
 
-                if (bRandomShape >= DEFINE.B_SHAPES_SCALED) {
+                if (DEFINE.B_SHAPES_SCALED <= bRandomShape) {
                     bRandomShape -= DEFINE.B_SHAPES_SCALED;
                 }
             }
@@ -743,7 +761,7 @@
                 processTimeMs();
                 processRandomizer();
 
-                while (timeMsAcc >= DEFINE.TIME_MS_PER_FRAME) {
+                while (DEFINE.TIME_MS_PER_FRAME <= timeMsAcc) {
                     processKeypad();
                     processKeypadDown();
                     processAutoDown();
