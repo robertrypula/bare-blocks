@@ -21,23 +21,30 @@
         //   - Runs on tiny word sizes (as low as 6-bit out of the box, 5-bit with minor tweaks)
         //   - Only global variables - no function parameters or return values, no local variables
         //       - No data stack makes porting to homemade CPU easier
-        //   - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=):
+        //   - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=)
         //       - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
         //       - Comparisons: ==, !=, <, <= (no >, >=)
         //         NOTE: != is used only in two places and can be easily removed by inverting the condition
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
-        //   - Tiny RAM footprint:
+        //   - Tiny RAM footprint
         //       - 23 variables
         //       - 1 word per display row (16 row variables by default)
         //       - $keypad and $timeMs I/O registers
-        //   - Tiny ROM footprint:
+        //   - Tiny ROM footprint
         //       - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
-        //       - each pixel is 2D vector (0bXXYY) stored in 4-bit entry
-        //   - Tiny Program Counter stack (no recursion):
+        //       - Each pixel is 2D vector (0bXXYY) stored in 4-bit entry
+        //   - Tiny Program Counter stack (no recursion)
         //       - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
         //       - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
         //             actionNewGame -> bDraw -> bGetXY
         //             updateFlagGrounded -> bIsColliding -> bGetXY
+        //   - Keypad input
+        //       - Bit 0 = DOWN (key timer #1)
+        //       - Bits 1..4 = LEFT, RIGHT, ROTATE, NEW_GAME (key timer #2)
+        //       - Built-in key repeat delay & rate
+        //       - Up to two keys processed in one frame: DOWN + one of the other keys like LEFT, RIGHT, ROTATE
+        //   - Timing
+        //       - Frames are equally spaced based on $timeMs (1 ms counter)
         //   - Configurable word size, display dimensions, and target FPS
         //
         // Gameplay
