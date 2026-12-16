@@ -224,6 +224,15 @@
                 0b00000000,   // row #15
             ];
 
+            // CPU registers
+            let $data = 0;             // immediate operand (inlined as literals / DEFINE.* in JS)
+            let $aluA = 0;             // ALU operand A
+            let $aluB = 0;             // ALU operand B
+            let $dest = 0;             // indirect write pointer
+            let $src = 0;              // indirect read pointer
+            let $romRow = 0;           // ROM row pointer (0..27)
+            let $romCol = 0;           // ROM column pointer (0..3)
+
             // scratch
             let a = 0;                 // accumulator / parameter / return value
             let i = 0;                 // loop counter
@@ -299,40 +308,92 @@
                 [0b1001, 0b0110, 0b1010, 0b0010],  //  3 .... (2,1)  |  3 .... (1,2)  |  3 .... (2,2)  |  3 .... (0,2)
             ];
 
+            // CPU combinational read ports
+            const $rom = () => ROM_B[$romRow][$romCol];
+            const $alu = {
+                add: () => ($aluA + $aluB)  & DEFINE.WORD_MAX_VALUE,
+                sub: () => ($aluA - $aluB)  & DEFINE.WORD_MAX_VALUE,
+                and: () => ($aluA & $aluB)  & DEFINE.WORD_MAX_VALUE,
+                or:  () => ($aluA | $aluB)  & DEFINE.WORD_MAX_VALUE,
+                not: () => (~$aluA)         & DEFINE.WORD_MAX_VALUE,
+                shl: () => ($aluA << $aluB) & DEFINE.WORD_MAX_VALUE,
+                shr: () => ($aluA >> $aluB) & DEFINE.WORD_MAX_VALUE,
+                eq:  () => ($aluA === $aluB ? 1 : 0),
+                lt:  () => ($aluA < $aluB   ? 1 : 0),
+                lte: () => ($aluA <= $aluB  ? 1 : 0),
+            };
+
             // =========================================================================================================
             // CODE - stored in program ROM / homemade CPU microcode
             // =========================================================================================================
 
             function pixelSet() {                                                             // type: GOTO | called: 1x
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
-                a = a | $display[y];
-                $display[y] = a;
+                $aluA = DEFINE.SIZE_X_M1;
+                $aluB = x;
+                a = $alu.sub();
+                $aluA = 1;
+                $aluB = a;
+                a = $alu.shl();
+                $src = y;
+                $aluA = a;
+                $aluB = $display[$src];
+                a = $alu.or();
+                $dest = y;
+                $display[$dest] = a;
             }
 
             function pixelClear() {                                                           // type: GOTO | called: 1x
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
-                a = ~a;
-                a = a & $display[y];
-                $display[y] = a;
+                $aluA = DEFINE.SIZE_X_M1;
+                $aluB = x;
+                a = $alu.sub();
+                $aluA = 1;
+                $aluB = a;
+                a = $alu.shl();
+                $aluA = a;
+                a = $alu.not();
+                $src = y;
+                $aluA = a;
+                $aluB = $display[$src];
+                a = $alu.and();
+                $dest = y;
+                $display[$dest] = a;
             }
 
             function pixelRead() {                                                            // type: GOTO | called: 1x
                 // no '< 0' check needed - unsigned wraparound in bGetXY() maps negatives to high values
-                if (DEFINE.SIZE_X <= x || DEFINE.SIZE_Y <= y) {
+                $aluA = DEFINE.SIZE_X;
+                $aluB = x;
+                if ($alu.lte()) {
                     a = 1;
                     return;
                 }
 
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
-                a = a & $display[y];
+                $aluA = DEFINE.SIZE_Y;
+                $aluB = y;
+                if ($alu.lte()) {
+                    a = 1;
+                    return;
+                }
+
+                $aluA = DEFINE.SIZE_X_M1;
+                $aluB = x;
+                a = $alu.sub();
+                $aluA = 1;
+                $aluB = a;
+                a = $alu.shl();
+                $src = y;
+                $aluA = a;
+                $aluB = $display[$src];
+                a = $alu.and();
             }
 
             function updateAutoDownDelay() {                                                  // type: GOTO | called: 1x
-                if (DEFINE.AUTO_DOWN_DELAY_CLAMP < autoDownDelay) {
-                    autoDownDelay -= DEFINE.AUTO_DOWN_DELAY_STEP;
+                $aluA = DEFINE.AUTO_DOWN_DELAY_CLAMP;
+                $aluB = autoDownDelay;
+                if ($alu.lt()) {
+                    $aluA = autoDownDelay;
+                    $aluB = DEFINE.AUTO_DOWN_DELAY_STEP;
+                    autoDownDelay = $alu.sub();
                 } else {
                     autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MIN;
                 }
@@ -342,99 +403,214 @@
                 i = DEFINE.SIZE_Y;
                 y = DEFINE.SIZE_Y;
 
-                while (0 < i) {
-                    i--;
-                    a = $display[i];
+                while (true) {
+                    if (i) {
+                        $aluA = i;
+                        $aluB = 1;
+                        i = $alu.sub();
+                        $src = i;
+                        a = $display[$src];
 
-                    if (a === DEFINE.ROW_FULL) {
-                        updateAutoDownDelay();
-                    } else {
-                        y--;
-                        if (i !== y) {
-                            $display[y] = a;
+                        $aluA = a;
+                        $aluB = DEFINE.ROW_FULL;
+                        if ($alu.eq()) {
+                            updateAutoDownDelay();
+                        } else {
+                            $aluA = y;
+                            $aluB = 1;
+                            y = $alu.sub();
+
+                            $aluA = i;
+                            $aluB = y;
+                            if ($alu.eq()) {
+
+                            } else {
+                                $dest = y;
+                                $display[$dest] = a;
+                            }
                         }
+                    } else {
+                        break;
                     }
                 }
 
-                while (0 < y) {
-                    y--;
-                    $display[y] = DEFINE.ROW_EMPTY;
+                while (true) {
+                    if (y) {
+                        $aluA = y;
+                        $aluB = 1;
+                        y = $alu.sub();
+                        $dest = y;
+                        $display[$dest] = DEFINE.ROW_EMPTY;
+                    } else {
+                        break;
+                    }
                 }
             }
 
             function displayFill() {                                                          // type: GOTO | called: 1x
-                for (y = 0; y < DEFINE.SIZE_Y; y++) {
-                    $display[y] = a;
+                y = 0;
+
+                while (true) {
+                    $aluA = y;
+                    $aluB = DEFINE.SIZE_Y;
+                    if ($alu.lt()) {
+                        $dest = y;
+                        $display[$dest] = a;
+                        $aluA = y;
+                        $aluB = 1;
+                        y = $alu.add();
+                    } else {
+                        break;
+                    }
                 }
             }
 
             function bGetXY() {                                                           // type: CALL/RET | called: 3x
-                a = bS + i;
-                a = ROM_B[a][bR];
-                x = a >> 2;
-                y = a & 0x3;
-                x = (bX + x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                y = (bY + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                $aluA = bS;
+                $aluB = i;
+                $romRow = $alu.add();
+                $romCol = bR;
+                a = $rom();
+
+                $aluA = a;
+                $aluB = 2;
+                x = $alu.shr();
+
+                $aluA = a;
+                $aluB = 0x3;
+                y = $alu.and();
+
+                $aluA = bX;
+                $aluB = x;
+                x = $alu.add();
+
+                $aluA = bY;
+                $aluB = y;
+                y = $alu.add();
             }
 
             function bDraw() {                                                            // type: CALL/RET | called: 3x
-                for (i = 0; i < 4; i++) {
-                    bGetXY();
-                    pixelSet();
+                i = 0;
+
+                while (true) {
+                    $aluA = i;
+                    $aluB = 4;
+                    if ($alu.lt()) {
+                        bGetXY();
+                        pixelSet();
+                        $aluA = i;
+                        $aluB = 1;
+                        i = $alu.add();
+                    } else {
+                        break;
+                    }
                 }
             }
 
             function bErase() {                                                               // type: GOTO | called: 1x
-                for (i = 0; i < 4; i++) {
-                    bGetXY();
-                    pixelClear();
+                i = 0;
+
+                while (true) {
+                    $aluA = i;
+                    $aluB = 4;
+                    if ($alu.lt()) {
+                        bGetXY();
+                        pixelClear();
+                        $aluA = i;
+                        $aluB = 1;
+                        i = $alu.add();
+                    } else {
+                        break;
+                    }
                 }
             }
 
             function bIsColliding() {                                                    // type: CALL/RET | called: 10x
-                for (i = 0; i < 4; i++) {
-                    bGetXY();
-                    pixelRead();
+                i = 0;
 
-                    if (a) {
-                        return;
+                while (true) {
+                    $aluA = i;
+                    $aluB = 4;
+                    if ($alu.lt()) {
+                        bGetXY();
+                        pixelRead();
+
+                        if (a) {
+                            return;
+                        }
+
+                        $aluA = i;
+                        $aluB = 1;
+                        i = $alu.add();
+                    } else {
+                        break;
                     }
                 }
             }
 
             function bWallKick() {                                                            // type: GOTO | called: 1x
-                bX--;
+                $aluA = bX;
+                $aluB = 1;
+                bX = $alu.sub();
                 bIsColliding();
-                if (!a) {
+                if (a) {
+                    $aluA = bX;
+                    $aluB = 1;
+                    bX = $alu.add();
+                } else {
                     return;
                 }
-                bX++;
 
-                bX++;
+                $aluA = bX;
+                $aluB = 1;
+                bX = $alu.add();
                 bIsColliding();
-                if (!a) {
+                if (a) {
+                    $aluA = bX;
+                    $aluB = 1;
+                    bX = $alu.sub();
+                } else {
                     return;
                 }
-                bX--;
 
-                if (bS !== DEFINE.B_SHAPE_I) {
+                $aluA = bS;
+                $aluB = DEFINE.B_SHAPE_I;
+                if ($alu.eq()) {
+
+                } else {
                     return;
                 }
 
-                if (bR === DEFINE.B_ROTATION_NORTH) {
-                    bX -= 2;
+                $aluA = bR;
+                $aluB = DEFINE.B_ROTATION_NORTH;
+                if ($alu.eq()) {
+                    $aluA = bX;
+                    $aluB = 2;
+                    bX = $alu.sub();
                     bIsColliding();
-                    if (!a) {
+                    if (a) {
+                        $aluA = bX;
+                        $aluB = 2;
+                        bX = $alu.add();
+                    } else {
                         return;
                     }
-                    bX += 2;
-                } else if (bR === DEFINE.B_ROTATION_SOUTH) {
-                    bX += 2;
-                    bIsColliding();
-                    if (!a) {
-                        return;
+                } else {
+                    $aluA = bR;
+                    $aluB = DEFINE.B_ROTATION_SOUTH;
+                    if ($alu.eq()) {
+                        $aluA = bX;
+                        $aluB = 2;
+                        bX = $alu.add();
+                        bIsColliding();
+                        if (a) {
+                            $aluA = bX;
+                            $aluB = 2;
+                            bX = $alu.sub();
+                        } else {
+                            return;
+                        }
                     }
-                    bX -= 2;
                 }
             }
 
@@ -448,9 +624,13 @@
             }
 
             function updateFlagGrounded() {                                               // type: CALL/RET | called: 2x
-                bY++;
+                $aluA = bY;
+                $aluB = 1;
+                bY = $alu.add();
                 bIsColliding();
-                bY--;
+                $aluA = bY;
+                $aluB = 1;
+                bY = $alu.sub();
 
                 if (a) {
                     flagGrounded = 1;
@@ -460,9 +640,15 @@
             }
 
             function updateTimerLock() {                                                  // type: CALL/RET | called: 3x
-                if ((timerLock < DEFINE.LOCK_DELAY) && lockMovesRemaining) {
-                    timerLock = DEFINE.LOCK_DELAY;
-                    lockMovesRemaining--;
+                $aluA = timerLock;
+                $aluB = DEFINE.LOCK_DELAY;
+                if ($alu.lt()) {
+                    if (lockMovesRemaining) {
+                        timerLock = DEFINE.LOCK_DELAY;
+                        $aluA = lockMovesRemaining;
+                        $aluB = 1;
+                        lockMovesRemaining = $alu.sub();
+                    }
                 }
             }
 
@@ -479,29 +665,42 @@
             }
 
             function actionLeft() {                                                           // type: GOTO | called: 1x
-                bX--;
+                $aluA = bX;
+                $aluB = 1;
+                bX = $alu.sub();
                 bIsColliding();
 
                 if (a) {
-                    bX++;
+                    $aluA = bX;
+                    $aluB = 1;
+                    bX = $alu.add();
                 } else {
                     updateTimerLock();
                 }
             }
 
             function actionRight() {                                                          // type: GOTO | called: 1x
-                bX++;
+                $aluA = bX;
+                $aluB = 1;
+                bX = $alu.add();
                 bIsColliding();
 
                 if (a) {
-                    bX--;
+                    $aluA = bX;
+                    $aluB = 1;
+                    bX = $alu.sub();
                 } else {
                     updateTimerLock();
                 }
             }
 
             function actionRotate() {                                                         // type: GOTO | called: 1x
-                bR = (bR + 1) & 0x3;
+                $aluA = bR;
+                $aluB = 1;
+                bR = $alu.add();
+                $aluA = bR;
+                $aluB = 0x3;
+                bR = $alu.and();
                 bIsColliding();
 
                 if (a) {
@@ -509,18 +708,27 @@
                 }
 
                 if (a) {
-                    bR = (bR + 3) & 0x3;
+                    $aluA = bR;
+                    $aluB = 3;
+                    bR = $alu.add();
+                    $aluA = bR;
+                    $aluB = 0x3;
+                    bR = $alu.and();
                 } else {
                     updateTimerLock();
                 }
             }
 
             function actionDown() {                                                           // type: GOTO | called: 1x
-                bY++;
+                $aluA = bY;
+                $aluB = 1;
+                bY = $alu.add();
                 bIsColliding();
 
                 if (a) {
-                    bY--;
+                    $aluA = bY;
+                    $aluB = 1;
+                    bY = $alu.sub();
                 } else {
                     timerLock = DEFINE.LOCK_DELAY;
                     lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
@@ -528,22 +736,47 @@
             }
 
             function updateKeyRaw() {                                                         // type: GOTO | called: 1x
-                a = $keypad >> 1;  // skip bit 0 (DOWN)
+                $aluA = $keypad;
+                $aluB = 1;
+                a = $alu.shr();  // skip bit 0 (DOWN)
                 keyRaw = 0;
+                i = 1;
 
-                for (i = 1; i <= DEFINE.KEY_BITS; i++) {
-                    if (a & 1) {
-                        keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
+                while (true) {
+                    $aluA = i;
+                    $aluB = DEFINE.KEY_BITS;
+                    if ($alu.lte()) {
+                        $aluA = a;
+                        $aluB = 1;
+                        if ($alu.and()) {
+                            keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
+                        }
+
+                        $aluA = a;
+                        $aluB = 1;
+                        a = $alu.shr();
+
+                        $aluA = i;
+                        $aluB = 1;
+                        i = $alu.add();
+                    } else {
+                        break;
                     }
-
-                    a = a >> 1;
                 }
             }
 
             function updateTimerKeyRepeat() {                                             // type: CALL/RET | called: 2x
                 timerKeyRepeat = DEFINE.REPEAT_DEFAULT;
 
-                if (key === DEFINE.KEY_LEFT || key === DEFINE.KEY_RIGHT) {
+                $aluA = key;
+                $aluB = DEFINE.KEY_LEFT;
+                if ($alu.eq()) {
+                    timerKeyRepeat = x;
+                }
+
+                $aluA = key;
+                $aluB = DEFINE.KEY_RIGHT;
+                if ($alu.eq()) {
                     timerKeyRepeat = x;
                 }
             }
@@ -552,13 +785,19 @@
                 x = keyRaw;
                 updateKeyRaw();
 
-                if (x === keyRaw) {  // x is previous keyRaw
+                $aluA = x;
+                $aluB = keyRaw;
+                if ($alu.eq()) {  // x is previous keyRaw
                     key = 0;
 
-                    if (keyRaw && timerKeyRepeat === 0) {
-                        key = keyRaw;
-                        x = DEFINE.REPEAT_RATE_ARROWS;
-                        updateTimerKeyRepeat();
+                    if (keyRaw) {
+                        if (timerKeyRepeat) {
+
+                        } else {
+                            key = keyRaw;
+                            x = DEFINE.REPEAT_RATE_ARROWS;
+                            updateTimerKeyRepeat();
+                        }
                     }
                 } else {
                     key = keyRaw;
@@ -567,20 +806,30 @@
                 }
 
                 if (timerKeyRepeat) {
-                    timerKeyRepeat--;
+                    $aluA = timerKeyRepeat;
+                    $aluB = 1;
+                    timerKeyRepeat = $alu.sub();
                 }
             }
 
             function processKeypadDown() {                                                    // type: GOTO | called: 1x
                 x = keyDownRaw;
-                keyDownRaw = $keypad & DEFINE.KEY_DOWN_MASK;
+                $aluA = $keypad;
+                $aluB = DEFINE.KEY_DOWN_MASK;
+                keyDownRaw = $alu.and();
 
-                if (x === keyDownRaw) {  // x is previous keyDownRaw
+                $aluA = x;
+                $aluB = keyDownRaw;
+                if ($alu.eq()) {  // x is previous keyDownRaw
                     keyDown = 0;
 
-                    if (keyDownRaw && timerKeyDown === 0) {
-                        keyDown = 1;
-                        timerKeyDown = DEFINE.REPEAT_RATE_DOWN;
+                    if (keyDownRaw) {
+                        if (timerKeyDown) {
+
+                        } else {
+                            keyDown = 1;
+                            timerKeyDown = DEFINE.REPEAT_RATE_DOWN;
+                        }
                     }
                 } else {
                     keyDown = keyDownRaw;
@@ -588,7 +837,9 @@
                 }
 
                 if (timerKeyDown) {
-                    timerKeyDown--;
+                    $aluA = timerKeyDown;
+                    $aluB = 1;
+                    timerKeyDown = $alu.sub();
                 }
             }
 
@@ -599,22 +850,36 @@
 
                 if (keyDown) {
                     timerAutoDown = autoDownDelay;
-                } else if (timerAutoDown === 0) {
-                    keyDown = 1;
-                    timerAutoDown = autoDownDelay;
+                } else {
+                    if (timerAutoDown) {
+
+                    } else {
+                        keyDown = 1;
+                        timerAutoDown = autoDownDelay;
+                    }
                 }
 
                 if (timerAutoDown) {
-                    timerAutoDown--;
+                    $aluA = timerAutoDown;
+                    $aluB = 1;
+                    timerAutoDown = $alu.sub();
                 }
             }
 
             function processActions() {                                                       // type: GOTO | called: 1x
-                if (!key && !keyDown) {
-                    return;
+                if (key) {
+
+                } else {
+                    if (keyDown) {
+
+                    } else {
+                        return;
+                    }
                 }
 
-                if (key === DEFINE.KEY_NEW_GAME) {
+                $aluA = key;
+                $aluB = DEFINE.KEY_NEW_GAME;
+                if ($alu.eq()) {
                     actionNewGame();
                     return;
                 }
@@ -625,12 +890,22 @@
 
                 bErase();
 
-                if (key === DEFINE.KEY_LEFT) {
+                $aluA = key;
+                $aluB = DEFINE.KEY_LEFT;
+                if ($alu.eq()) {
                     actionLeft();
-                } else if (key === DEFINE.KEY_RIGHT) {
-                    actionRight();
-                } else if (key === DEFINE.KEY_ROTATE) {
-                    actionRotate();
+                } else {
+                    $aluA = key;
+                    $aluB = DEFINE.KEY_RIGHT;
+                    if ($alu.eq()) {
+                        actionRight();
+                    } else {
+                        $aluA = key;
+                        $aluB = DEFINE.KEY_ROTATE;
+                        if ($alu.eq()) {
+                            actionRotate();
+                        }
+                    }
                 }
 
                 if (keyDown) {
@@ -642,12 +917,20 @@
             }
 
             function processLock() {                                                          // type: GOTO | called: 1x
-                if (flagGameOver || !flagGrounded) {
+                if (flagGameOver) {
+                    return;
+                }
+
+                if (flagGrounded) {
+
+                } else {
                     return;
                 }
 
                 if (timerLock) {
-                    timerLock--;
+                    $aluA = timerLock;
+                    $aluB = 1;
+                    timerLock = $alu.sub();
                     return;
                 }
 
@@ -670,15 +953,26 @@
                 timeMsSnapshot = $timeMs;
 
                 // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
-                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                $aluA = timeMsSnapshot;
+                $aluB = x;
+                y = $alu.sub();
+
+                $aluA = timeMsAcc;
+                $aluB = y;
+                timeMsAcc = $alu.add();
             }
 
             function processRandomizer() {                                                    // type: GOTO | called: 1x
-                bRandomShape += DEFINE.B_SHAPES_STRIDE;
+                $aluA = bRandomShape;
+                $aluB = DEFINE.B_SHAPES_STRIDE;
+                bRandomShape = $alu.add();
 
-                if (DEFINE.B_SHAPES_SCALED <= bRandomShape) {
-                    bRandomShape -= DEFINE.B_SHAPES_SCALED;
+                $aluA = DEFINE.B_SHAPES_SCALED;
+                $aluB = bRandomShape;
+                if ($alu.lte()) {
+                    $aluA = bRandomShape;
+                    $aluB = DEFINE.B_SHAPES_SCALED;
+                    bRandomShape = $alu.sub();
                 }
             }
 
@@ -698,14 +992,22 @@
                 processTimeMs();
                 processRandomizer();
 
-                while (DEFINE.TIME_MS_PER_FRAME <= timeMsAcc) {
-                    processKeypad();
-                    processKeypadDown();
-                    processAutoDown();
-                    processActions();
-                    processLock();
+                while (true) {
+                    $aluA = DEFINE.TIME_MS_PER_FRAME;
+                    $aluB = timeMsAcc;
+                    if ($alu.lte()) {
+                        processKeypad();
+                        processKeypadDown();
+                        processAutoDown();
+                        processActions();
+                        processLock();
 
-                    timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
+                        $aluA = timeMsAcc;
+                        $aluB = DEFINE.TIME_MS_PER_FRAME;
+                        timeMsAcc = $alu.sub();
+                    } else {
+                        break;
+                    }
                 }
             }
 
