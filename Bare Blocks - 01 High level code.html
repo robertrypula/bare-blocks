@@ -17,39 +17,41 @@
         //                              Bare Blocks Game
         //
         // Under the hood
-        // - Core written in plain, un-sugared JS so it's easy to port to C, microcontrollers, or homemade CPU
-        // - Runs on tiny word sizes (6-bit out of the box, 5-bit with minor tweaks)
-        // - Only global variables - no function parameters or return values, no local variables
-        // - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=):
-        //     - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
-        //     - Comparisons: ==, !=, <, <= (no >, >=)
-        //       NOTE: != is used only in two places and can be easily removed by inverting the condition
-        //     - Conditions optimized for a single JZ (jump-if-zero) instruction
-        // - Tiny RAM footprint:
-        //     - 23 variables
-        //     - 1 word per display row (16 row variables by default)
-        //     - $keypad and $timeMs I/O registers
-        // - Tiny ROM footprint:
-        //     - 112 4-bit entries for block shapes (packable into 56 bytes on 8-bit or 28 words on 16-bit)
-        // - Tiny Program Counter stack (no recursion):
-        //     - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
-        //     - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
-        // - Configurable word size, display dimensions, and target FPS
+        //   - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
+        //   - Runs on tiny word sizes (as low as 6-bit out of the box, 5-bit with minor tweaks)
+        //   - Only global variables - no function parameters or return values, no local variables
+        //       - No data stack makes porting to homemade CPU easier
+        //   - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=):
+        //       - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
+        //       - Comparisons: ==, !=, <, <= (no >, >=)
+        //         NOTE: != is used only in two places and can be easily removed by inverting the condition
+        //       - Conditions optimized for a single JZ (jump-if-zero) instruction
+        //   - Tiny RAM footprint:
+        //       - 23 variables
+        //       - 1 word per display row (16 row variables by default)
+        //       - $keypad and $timeMs I/O registers
+        //   - Tiny ROM footprint:
+        //       - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
+        //       - each pixel is 2D vector (0bXXYY) stored in 4-bit entry
+        //   - Tiny Program Counter stack (no recursion):
+        //       - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
+        //       - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
+        //   - Configurable word size, display dimensions, and target FPS
         //
         // Gameplay
-        // - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
-        // - Lock delay with a move limit (so you can't stall forever on a ledge)
-        // - Separate repeat timer for DOWN so you can move diagonally in one frame
-        // - Simple loop-cycle piece randomizer (no PRNG state needed)
+        //   - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
+        //   - Lock delay with a move limit (so you can't stall forever on a ledge)
+        //   - Separate repeat timer for DOWN so you can move diagonally in one frame
+        //   - Simple loop-cycle piece randomizer
         //
         // Skipped to keep it small and fast
-        // - No score, level, or line counters (game speeds up linearly as rows are cleared)
-        // - No next-piece preview or hold slot
-        // - No hard drop or ghost piece
-        // - No full last-key-wins (LKW) support (a separate repeat timer for DOWN works well and is simpler)
-        // - No full SRS kick tables or T-spin rules (just simple left/right wall kicks)
-        // - No 7-bag randomizer (uses free-running loop cycles instead of a shuffled bag)
-        // - No sound, pause state, or line-clear animations
+        //   - No score, level, or line counters (game speeds up linearly as rows are cleared)
+        //   - No next-piece preview or hold slot
+        //   - No hard drop or ghost piece
+        //   - No full last-key-wins (LKW) support (a separate repeat timer for DOWN works well and is simpler)
+        //   - No full SRS kick tables or T-spin rules (just simple left/right wall kicks)
+        //   - No 7-bag randomizer
+        //   - No sound, pause state, or line-clear animations
         //
         // Project started a long time ago in 2022 as an experiment with redux-style
         // programming. It evolved into something that is as close as possible
@@ -58,9 +60,9 @@
         // it really gives me a kick to build more stuff like this. Thanks! :)
         //
         // Tags
-        // - Bare Blocks / Falling-blocks puzzle game / Brick game
-        // - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
-        // - LED matrix / Minimalist game engine
+        //   - Bare Blocks / Falling-blocks puzzle game / Brick game
+        //   - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
+        //   - LED matrix / Minimalist game engine
         //
         // https://github.com/robertrypula/bare-blocks
         // (c) Robert Rypuła 2022 - 2026
@@ -78,8 +80,8 @@
                 config[name] = value;
             };
 
-            initInt('targetFps', 60, 1, 1000);
             initInt('wordSize',  30, 6, 30);
+            initInt('targetFps', 60, 1, 1000);
             initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
             initInt('sizeY',     16, 6, 60);
 
@@ -121,10 +123,9 @@
             //     1 fps |        1000 ms |    1.0 fps |   0.0%  (exact)
             //
             // exact (0% drift): 1000, 500, 250, 200, 125, 100, 50, 40, 25, 20, 10, 8, 5, 4, 2, 1 fps
-            // note: drift affects game-to-display pacing only; msToFrames() keeps game speed on real time
 
             // =========================================================================================================
-            // DEFINES - compute, find and replace in the code before porting to your own programming language
+            // DEFINES - when computed you can use them as immediate values in the low level code
             // =========================================================================================================
 
             const DEFINE = {};
@@ -169,9 +170,9 @@
             DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);     // frames: 125  100  59  50  25  20   10    5     1
             DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);       // frames:  10    8   5   4   2   2    1    1     1
             DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);       // frames:   2    2   1   1   1   1    1    1     1
-            DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
             DEFINE.LOCK_DELAY              = msToFrames(500);      // frames:  63   50  29  25  13  10    5    3     1
             DEFINE.LOCK_MOVES_MAX          = 15;
+            DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -184,11 +185,8 @@
             // console.log(DEFINE);  // print computed defines
 
             // =========================================================================================================
-            // VARIABLES - stored in RAM or CPU registers (all unsigned WORD_SIZE-bit integers)
+            // VARIABLES - stored in RAM / homemade CPU address space (all unsigned WORD_SIZE-bit integers)
             // =========================================================================================================
-            //
-            // '$' prefix = memory-mapped I/O
-            // footprint: timeMs/keypad + SIZE_Y display rows + 23 words (4 scratch + 19 state)
 
             // I/O
             let $timeMs = 0;
@@ -240,30 +238,8 @@
             let timeMsAcc = 0;
 
             // =========================================================================================================
-            // CONSTANTS - stored in data ROM (28x4 layout for two 6-bit pointers, each 4-bit entry = 0bXXYY)
+            // CONSTANTS - stored in data ROM
             // =========================================================================================================
-            //
-            // Word size vs ROM organization:
-            //
-            //   - 16 bit+   You can pack 4 entries into one 16-bit word (28 words total)
-            //               and unpack them in bGetXY().
-            //
-            //   - 8 bit+    You can pack 2 entries into one byte (56 bytes total)
-            //               and unpack them in bGetXY().
-            //
-            //   - < 8 bit   No packing - each 4-bit entry takes its own word (112 words).
-            //
-            //   - 7 bit     Lowest width (2^7 = 128) to address all 112 entries with one pointer.
-            //
-            // +-------------------------------------------------------------------------------------+
-            // | - 6 bit     Up to 64x64 ROM, so two pointers are needed (row 0..27, rotation 0..3). |
-            // |             >>> Used in ROM_B below <<<                                             |
-            // +-------------------------------------------------------------------------------------+
-            //
-            // Not supported by this code, but still possible:
-            //
-            //   - 5 bit     Up to 32x32 ROM, so ROM_B (28x4) still fits as-is.
-            //               Needs sizeX <= 5 and either lower AUTO_DOWN_DELAY_MAX or a coarser $timeMs tick.
 
             const ROM_B = [
                 // 0: 'I' shape                          0123             0123             0123             0123
@@ -310,10 +286,8 @@
             ];
 
             // =========================================================================================================
-            // CODE - stored in program ROM
+            // CODE - stored in program ROM / homemade CPU microcode
             // =========================================================================================================
-            //
-            // '$' prefix = entry points ($setup, $loop)
             //
             // Call summary (30 functions: 20 GOTO, 8 CALL/RET, 2 entry points; 47 call sites; zero recursion):
             //
@@ -367,14 +341,14 @@
             //   1   | bNew                                         | processLock
 
             function pixelSet() {
-                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = DEFINE.SIZE_X_M1 - x;
                 a = 1 << a;
                 a = a | $display[y];
                 $display[y] = a;
             }
 
             function pixelClear() {
-                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = DEFINE.SIZE_X_M1 - x;
                 a = 1 << a;
                 a = ~a;
                 a = a & $display[y];
@@ -388,7 +362,7 @@
                     return;
                 }
 
-                a = DEFINE.SIZE_X_M1 - x;  // x = 0 is the leftmost bit (MSB)
+                a = DEFINE.SIZE_X_M1 - x;
                 a = 1 << a;
                 a = a & $display[y];
             }
@@ -466,21 +440,21 @@
             }
 
             function bWallKick() {
-                bX--;  // wall kick left 1
+                bX--;
                 bIsColliding();
                 if (!a) {
                     return;
                 }
                 bX++;
 
-                bX++;  // wall kick right 1
+                bX++;
                 bIsColliding();
                 if (!a) {
                     return;
                 }
                 bX--;
 
-                if (bS !== DEFINE.B_SHAPE_I) {  // wall kick 2 (I-piece vertical -> horizontal only)
+                if (bS !== DEFINE.B_SHAPE_I) {
                     return;
                 }
 
@@ -612,10 +586,10 @@
             }
 
             function processKeypad() {
-                x = keyRaw;  // x stores previous keyRaw just for the condition
+                x = keyRaw;
                 updateKeyRaw();
 
-                if (x === keyRaw) {
+                if (x === keyRaw) {  // x is previous keyRaw
                     key = 0;
 
                     if (keyRaw && timerKeyRepeat === 0) {
@@ -635,10 +609,10 @@
             }
 
             function processKeypadDown() {
-                x = keyDownRaw;  // x stores previous keyDownRaw just for the condition
+                x = keyDownRaw;
                 keyDownRaw = $keypad & DEFINE.KEY_DOWN_MASK;
 
-                if (x === keyDownRaw) {
+                if (x === keyDownRaw) {  // x is previous keyDownRaw
                     keyDown = 0;
 
                     if (keyDownRaw && timerKeyDown === 0) {
@@ -773,7 +747,7 @@
             }
 
             // =========================================================================================================
-            // JS ADAPTER - bridges JS callers (SimulationWrapper, tests) to the bare-metal core above
+            // JS ADAPTER
             // =========================================================================================================
 
             if ($display.length !== DEFINE.SIZE_Y) {
