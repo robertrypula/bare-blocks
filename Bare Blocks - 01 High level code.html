@@ -696,7 +696,7 @@
                 }
             }
 
-            function $setup() {                                                                           // type: ENTRY
+            function $init() {                                                                            // type: ENTRY
                 bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
                 keyRaw = 0;
                 keyDownRaw = 0;
@@ -759,9 +759,9 @@
                     },
                 },
                 entry: {
-                    setup: (timeMs) => {
+                    init: (timeMs) => {
                         $timeMs = maskWord('timeMs', timeMs);
-                        $setup();
+                        $init();
                     },
                     loop: (timeMs) => {
                         $timeMs = maskWord('timeMs', timeMs);
@@ -981,8 +981,8 @@
                 });
             }
 
-            callSetup(time) {
-                this.program.entry.setup(Math.round(time));
+            callInit(time) {
+                this.program.entry.init(Math.round(time));
             }
 
             callLoop(time) {
@@ -992,7 +992,7 @@
             step(time) {
                 if (this.lastTime === null) {
                     this.lastTime = time;
-                    this.callSetup(time);
+                    this.callInit(time);
                     this.callLoop(time);
                 } else {
                     const prevTime = this.lastTime;
