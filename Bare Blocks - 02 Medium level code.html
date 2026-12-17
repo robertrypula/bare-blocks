@@ -91,7 +91,7 @@
             initInt('wordSize',  30, 6, 30);
             initInt('targetFps', 60, 1, 1000);
             initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
-            initInt('sizeY',     16, 6, 60);
+            initInt('sizeY',     16, 6, 20);
 
             const timeMsPerFrame = Math.round(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
@@ -217,76 +217,77 @@
             };
 
             // CPU registers & combinational ports
-            alloc('$data');                                                        // 0x00: immediate operand
-            alloc('$aluA');                                                        // 0x01: ALU operand A
-            alloc('$aluB');                                                        // 0x02: ALU operand B
-            alloc('$aluAdd', () => (_.$aluA + _.$aluB)  & DEFINE.WORD_MAX_VALUE);  // 0x03
-            alloc('$aluSub', () => (_.$aluA - _.$aluB)  & DEFINE.WORD_MAX_VALUE);  // 0x04
-            alloc('$aluAnd', () => (_.$aluA & _.$aluB)  & DEFINE.WORD_MAX_VALUE);  // 0x05
-            alloc('$aluOr',  () => (_.$aluA | _.$aluB)  & DEFINE.WORD_MAX_VALUE);  // 0x06
-            alloc('$aluNot', () => (~_.$aluA)           & DEFINE.WORD_MAX_VALUE);  // 0x07
-            alloc('$aluShl', () => (_.$aluA << _.$aluB) & DEFINE.WORD_MAX_VALUE);  // 0x08
-            alloc('$aluShr', () => (_.$aluA >> _.$aluB) & DEFINE.WORD_MAX_VALUE);  // 0x09
-            alloc('$aluEq',  () => (_.$aluA === _.$aluB ? 1 : 0));                 // 0x0A
-            alloc('$aluLt',  () => (_.$aluA < _.$aluB   ? 1 : 0));                 // 0x0B
-            alloc('$aluLte', () => (_.$aluA <= _.$aluB  ? 1 : 0));                 // 0x0C
-            alloc('$dest');                                                        // 0x0D: indirect write pointer
-            alloc('$src');                                                         // 0x0E: indirect read pointer
-            alloc('$romRow');                                                      // 0x0F: ROM row (0..27)
-            alloc('$romCol');                                                      // 0x10: ROM col (0..3)
-            alloc('$rom',    () => ROM_B[_.$romRow][_.$romCol]);                   // 0x11: ROM data read port
+            alloc('$data');                                                         // 0x00: immediate operand
+            alloc('$aluA');                                                         // 0x01: ALU operand A
+            alloc('$aluB');                                                         // 0x02: ALU operand B
+            alloc('$aluAdd', () => (_.$aluA + _.$aluB)   & DEFINE.WORD_MAX_VALUE);  // 0x03
+            alloc('$aluSub', () => (_.$aluA - _.$aluB)   & DEFINE.WORD_MAX_VALUE);  // 0x04
+            alloc('$aluAnd', () => (_.$aluA & _.$aluB)   & DEFINE.WORD_MAX_VALUE);  // 0x05
+            alloc('$aluOr',  () => (_.$aluA | _.$aluB)   & DEFINE.WORD_MAX_VALUE);  // 0x06
+            alloc('$aluNot', () => (~_.$aluA)            & DEFINE.WORD_MAX_VALUE);  // 0x07
+            alloc('$aluShl', () => (_.$aluA << _.$aluB)  & DEFINE.WORD_MAX_VALUE);  // 0x08
+            alloc('$aluShr', () => (_.$aluA >>> _.$aluB) & DEFINE.WORD_MAX_VALUE);  // 0x09
+            alloc('$aluEq',  () => (_.$aluA === _.$aluB ? 1 : 0));                  // 0x0A
+            alloc('$aluLt',  () => (_.$aluA < _.$aluB   ? 1 : 0));                  // 0x0B
+            alloc('$aluLte', () => (_.$aluA <= _.$aluB  ? 1 : 0));                  // 0x0C
+            alloc('$dest');                                                         // 0x0D: indirect write pointer
+            alloc('$src');                                                          // 0x0E: indirect read pointer
+            alloc('$romRow');                                                       // 0x0F: ROM row (0..27)
+            alloc('$romCol');                                                       // 0x10: ROM col (0..3)
+            alloc('$rom',    () => ROM_B[_.$romRow][_.$romCol]);                    // 0x11: ROM data read port
 
             // I/O
-            alloc('$timeMs');                                                      // 0x12
-            alloc('$keypad', 0);                                                   // 0x13
-            alloc('$displayCommit');                                               // 0x14
-            alloc('$display00');                                                   // 0x15
-            alloc('$display01');                                                   // 0x16
-            alloc('$display02');                                                   // 0x17
-            alloc('$display03');                                                   // 0x18
-            alloc('$display04');                                                   // 0x19
-            alloc('$display05');                                                   // 0x1A
-            alloc('$display06');                                                   // 0x1B
-            alloc('$display07');                                                   // 0x1C
-            alloc('$display08');                                                   // 0x1D
-            alloc('$display09');                                                   // 0x1E
-            alloc('$display10');                                                   // 0x1F
-            alloc('$display11');                                                   // 0x20
-            alloc('$display12');                                                   // 0x21
-            alloc('$display13');                                                   // 0x22
-            alloc('$display14');                                                   // 0x23
-            alloc('$display15');                                                   // 0x24
-            alloc('$display16');                                                   // 0x25
-            alloc('$display17');                                                   // 0x26
-            alloc('$display18');                                                   // 0x27
-            alloc('$display19');                                                   // 0x28
+            alloc('$timeMs');                                                       // 0x12
+            alloc('$keypad', 0);                                                    // 0x13
+            alloc('$displayCommit');                                                // 0x14: reserved (optional display latch)
+            alloc('$display00');                                                    // 0x15
+            alloc('$display01');                                                    // 0x16
+            alloc('$display02');                                                    // 0x17
+            alloc('$display03');                                                    // 0x18
+            alloc('$display04');                                                    // 0x19
+            alloc('$display05');                                                    // 0x1A
+            alloc('$display06');                                                    // 0x1B
+            alloc('$display07');                                                    // 0x1C
+            alloc('$display08');                                                    // 0x1D
+            alloc('$display09');                                                    // 0x1E
+            alloc('$display10');                                                    // 0x1F
+            alloc('$display11');                                                    // 0x20
+            alloc('$display12');                                                    // 0x21
+            alloc('$display13');                                                    // 0x22
+            alloc('$display14');                                                    // 0x23
+            alloc('$display15');                                                    // 0x24
+            alloc('$display16');                                                    // 0x25
+            alloc('$display17');                                                    // 0x26
+            alloc('$display18');                                                    // 0x27
+            alloc('$display19');                                                    // 0x28
 
             // scratch
-            alloc('a');                                                            // 0x29: accumulator / param / return
-            alloc('i');                                                            // 0x2A: loop counter
-            alloc('x');                                                            // 0x2B: pixel X or temp
-            alloc('y');                                                            // 0x2C: pixel Y or temp
+            alloc('a');                                                             // 0x29: accumulator / param / return
+            alloc('i');                                                             // 0x2A: loop counter
+            alloc('x');                                                             // 0x2B: pixel X or temp
+            alloc('y');                                                             // 0x2C: pixel Y or temp
 
             // state
-            alloc('flagGameOver');                                                 // 0x2D
-            alloc('flagGrounded');                                                 // 0x2E
-            alloc('bX');                                                           // 0x2F
-            alloc('bY');                                                           // 0x30
-            alloc('bR');                                                           // 0x31
-            alloc('bS');                                                           // 0x32
-            alloc('bRandomShape');                                                 // 0x33
-            alloc('key');                                                          // 0x34
-            alloc('keyRaw');                                                       // 0x35
-            alloc('keyDown');                                                      // 0x36
-            alloc('keyDownRaw');                                                   // 0x37
-            alloc('timerKeyRepeat');                                               // 0x38
-            alloc('timerKeyDown');                                                 // 0x39
-            alloc('timerAutoDown');                                                // 0x3A
-            alloc('timerLock');                                                    // 0x3B
-            alloc('autoDownDelay');                                                // 0x3C
-            alloc('lockMovesRemaining');                                           // 0x3D
-            alloc('timeMsSnapshot');                                               // 0x3E
-            alloc('timeMsAcc');                                                    // 0x3F
+            alloc('flagGameOver');                                                  // 0x2D
+            alloc('flagGrounded');                                                  // 0x2E
+            alloc('bX');                                                            // 0x2F
+            alloc('bY');                                                            // 0x30
+            alloc('bR');                                                            // 0x31
+            alloc('bS');                                                            // 0x32
+            alloc('bRandomShape');                                                  // 0x33
+            alloc('key');                                                           // 0x34
+            alloc('keyRaw');                                                        // 0x35
+            alloc('keyDown');                                                       // 0x36
+            alloc('keyDownRaw');                                                    // 0x37
+            alloc('timerKeyRepeat');                                                // 0x38
+            alloc('timerKeyDown');                                                  // 0x39
+            alloc('timerAutoDown');                                                 // 0x3A
+            alloc('timerLock');                                                     // 0x3B
+            alloc('autoDownDelay');                                                 // 0x3C
+            alloc('lockMovesRemaining');                                            // 0x3D
+            alloc('timeMsSnapshot');                                                // 0x3E
+            alloc('timeMsAcc');                                                     // 0x3F
+
 
             Object.freeze(ADDRESS);
 
@@ -545,10 +546,10 @@
                     bGetXY();                                                        // #163 |       call bGXY
                     pixelRead();                                                     // #164 |       goto pxRd
                     if (_.a) {                                                       // #165 | :     if (!x29) goto #167
-                        return;                                                      // #166 |       ret
+                        break;                                                       // #166 |       goto #168
                     }                                                                //      |
                 }                                                                    // #167 | :     goto #159
-            }                                                                        // #168 | :     ret
+            }
 
             // type: GOTO | called: 1x
             function bWallKick() {
