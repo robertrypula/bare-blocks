@@ -21,10 +21,9 @@
         //   - Runs on tiny word sizes (as low as 6-bit out of the box, 5-bit with minor tweaks)
         //   - Only global variables - no function parameters or return values, no local variables
         //       - No data stack makes porting to homemade CPU easier
-        //   - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=)
+        //   - Minimal ALU & branching (unsigned integers only, 10 operations)
         //       - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
-        //       - Comparisons: ==, !=, <, <= (no >, >=)
-        //         NOTE: != is used only in two places and can be easily removed by inverting the condition
+        //       - Comparisons: ==, <, <= (no !=, >, >=)
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
         //   - Tiny RAM footprint
         //       - 23 variables
@@ -350,7 +349,8 @@
                         updateAutoDownDelay();
                     } else {
                         y--;
-                        if (i !== y) {
+                        if (i === y) {
+                        } else {
                             $display[y] = a;
                         }
                     }
@@ -429,7 +429,8 @@
                 }
                 bX--;
 
-                if (bS !== DEFINE.B_SHAPE_I) {
+                if (bS === DEFINE.B_SHAPE_I) {
+                } else {
                     return;
                 }
 
@@ -692,7 +693,7 @@
                 bRandomShape += DEFINE.B_SHAPES_STRIDE;
 
                 if (DEFINE.B_SHAPES_SCALED <= bRandomShape) {
-                    bRandomShape -= DEFINE.B_SHAPES_SCALED;
+                    bRandomShape = 0;
                 }
             }
 
@@ -1373,7 +1374,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT     = 2
                 ],
                 program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range, for 60 fps you can go as low as 6-bit
+                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range; 6-bit works for 16..64 fps (with sizeX: 6)
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
