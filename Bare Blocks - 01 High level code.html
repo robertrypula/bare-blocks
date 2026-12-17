@@ -342,7 +342,7 @@
                 i = DEFINE.SIZE_Y;
                 y = DEFINE.SIZE_Y;
 
-                while (0 < i) {
+                while (i) {
                     i--;
                     a = $display[i];
 
@@ -356,14 +356,17 @@
                     }
                 }
 
-                while (0 < y) {
+                while (y) {
                     y--;
                     $display[y] = DEFINE.ROW_EMPTY;
                 }
             }
 
             function displayFill() {                                                          // type: GOTO | called: 1x
-                for (y = 0; y < DEFINE.SIZE_Y; y++) {
+                y = DEFINE.SIZE_Y;
+
+                while (y) {
+                    y--;
                     $display[y] = a;
                 }
             }
@@ -378,21 +381,30 @@
             }
 
             function bDraw() {                                                            // type: CALL/RET | called: 3x
-                for (i = 0; i < 4; i++) {
+                i = 4;
+
+                while (i) {
+                    i--;
                     bGetXY();
                     pixelSet();
                 }
             }
 
             function bErase() {                                                               // type: GOTO | called: 1x
-                for (i = 0; i < 4; i++) {
+                i = 4;
+
+                while (i) {
+                    i--;
                     bGetXY();
                     pixelClear();
                 }
             }
 
             function bIsColliding() {                                                    // type: CALL/RET | called: 10x
-                for (i = 0; i < 4; i++) {
+                i = 4;
+
+                while (i) {
+                    i--;
                     bGetXY();
                     pixelRead();
 
@@ -530,13 +542,15 @@
             function updateKeyRaw() {                                                         // type: GOTO | called: 1x
                 a = $keypad >> 1;  // skip bit 0 (DOWN)
                 keyRaw = 0;
+                i = 1;
 
-                for (i = 1; i <= DEFINE.KEY_BITS; i++) {
+                while (i <= DEFINE.KEY_BITS) {
                     if (a & 1) {
                         keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
                     }
 
                     a = a >> 1;
+                    i++;
                 }
             }
 
