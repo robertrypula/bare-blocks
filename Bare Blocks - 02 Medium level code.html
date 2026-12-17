@@ -21,10 +21,9 @@
         //   - Runs on tiny word sizes (as low as 6-bit out of the box, 5-bit with minor tweaks)
         //   - Only global variables - no function parameters or return values, no local variables
         //       - No data stack makes porting to homemade CPU easier
-        //   - Minimal ALU & branching (unsigned integers only, 11 operations or 10 without !=)
+        //   - Minimal ALU & branching (unsigned integers only, 10 operations)
         //       - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
-        //       - Comparisons: ==, !=, <, <= (no >, >=)
-        //         NOTE: != is used only in two places and can be easily removed by inverting the condition
+        //       - Comparisons: ==, <, <= (no !=, >, >=)
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
         //   - Tiny RAM footprint
         //       - 23 variables
@@ -92,7 +91,7 @@
             initInt('wordSize',  30, 6, 30);
             initInt('targetFps', 60, 1, 1000);
             initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
-            initInt('sizeY',     16, 6, 20);
+            initInt('sizeY',     16, 6, 60);
 
             const timeMsPerFrame = Math.round(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
@@ -802,7 +801,7 @@
                     _.$aluB = _.$data = 1;                                           // #360 |       x02 = x00 = 0x01
                     _.timerKeyRepeat = _.$aluSub;                                    // #361 |       x38 = x04
                 }                                                                    //      |
-            }                                                                        // #362 | :     goto #484
+            }                                                                        // #362 | :     goto #482
 
             // type: GOTO | called: 1x
             function processKeypadDown() {
@@ -830,7 +829,7 @@
                     _.$aluB = _.$data = 1;                                           // #381 |       x02 = x00 = 0x01
                     _.timerKeyDown = _.$aluSub;                                      // #382 |       x39 = x04
                 }                                                                    //      |
-            }                                                                        // #383 | :     goto #485
+            }                                                                        // #383 | :     goto #483
 
             // type: GOTO | called: 1x
             function processAutoDown() {
@@ -851,7 +850,7 @@
                     _.$aluB = _.$data = 1;                                           // #395 |       x02 = x00 = 0x01
                     _.timerAutoDown = _.$aluSub;                                     // #396 |       x3A = x04
                 }                                                                    //      |
-            }                                                                        // #397 | :     goto #486
+            }                                                                        // #397 | :     goto #484
 
             // type: GOTO | called: 1x
             function processActions() {
@@ -894,7 +893,7 @@
                 }                                                                    //      |
                 updateFlagGrounded();                                                // #427 | :     call uFGd
                 bDraw();                                                             // #428 |       call bDrw
-            }                                                                        // #429 | :     goto #487
+            }                                                                        // #429 | :     goto #485
 
             // type: GOTO | called: 1x
             function processLock() {
@@ -921,7 +920,7 @@
                 }                                                                    //      |
                 bDraw();                                                             // #447 | :     call bDrw
                 _.timerAutoDown = _.autoDownDelay;                                   // #448 |       x3A = x3C
-            }                                                                        // #449 | :     goto #488
+            }                                                                        // #449 | :     goto #486
 
             // type: GOTO | called: 1x
             function processTimeMs() {
@@ -933,7 +932,7 @@
                 _.$aluA = _.timeMsAcc;                                               // #455 |       x01 = x3F
                 _.$aluB = _.y;                                                       // #456 |       x02 = x2C
                 _.timeMsAcc = _.$aluAdd;                                             // #457 |       x3F = x03
-            }                                                                        // #458 |       goto #479
+            }                                                                        // #458 |       goto #477
 
             // type: GOTO | called: 1x
             function processRandomizer() {
@@ -942,47 +941,47 @@
                 _.bRandomShape = _.$aluAdd;                                          // #461 |       x33 = x03
                 _.$aluA = _.$data = DEFINE.B_SHAPES_SCALED;                          // #462 |       x01 = x00 = 0x1C
                 _.$aluB = _.bRandomShape;                                            // #463 |       x02 = x33
-                if (_.$aluLte) {                                                     // #464 |       if (!x0C) goto #468
-                    _.$aluA = _.bRandomShape;                                        // #465 |       x01 = x33
-                    _.$aluB = _.$data = DEFINE.B_SHAPES_SCALED;                      // #466 |       x02 = x00 = 0x1C
-                    _.bRandomShape = _.$aluSub;                                      // #467 |       x33 = x04
+                if (_.$aluLte) {                                                     // #464 |       if (!x0C) goto #466
+                    _.bRandomShape = _.$data = 0;                                    // #465 |       x33 = x00 = 0x00
                 }                                                                    //      |
-            }                                                                        // #468 | :     goto #480
+            }                                                                        // #466 | :     goto #478
 
             // type: ENTRY
             function $init() {
-                _.bRandomShape = _.$data = DEFINE.B_RANDOM_SHAPE_INIT;               // #469 | init: x33 = x00 = 0x00
-                _.keyRaw = _.$data = 0;                                              // #470 |       x35 = x00 = 0x00
-                _.keyDownRaw = _.$data = 0;                                          // #471 |       x37 = x00 = 0x00
-                _.timerKeyRepeat = _.$data = 0;                                      // #472 |       x38 = x00 = 0x00
-                _.timerKeyDown = _.$data = 0;                                        // #473 |       x39 = x00 = 0x00
-                actionNewGame();                                                     // #474 |       call aNew
-                _.timeMsSnapshot = _.$timeMs;                                        // #475 |       x3E = x12
-                _.timeMsAcc = _.$data = 0;                                           // #476 |       x3F = x00 = 0x00
-            }                                                                        // #477 |       goto #494
+                _.bRandomShape = _.$data = DEFINE.B_RANDOM_SHAPE_INIT;               // #467 | init: x33 = x00 = 0x00
+                _.keyRaw = _.$data = 0;                                              // #468 |       x35 = x00 = 0x00
+                _.keyDownRaw = _.$data = 0;                                          // #469 |       x37 = x00 = 0x00
+                _.timerKeyRepeat = _.$data = 0;                                      // #470 |       x38 = x00 = 0x00
+                _.timerKeyDown = _.$data = 0;                                        // #471 |       x39 = x00 = 0x00
+                actionNewGame();                                                     // #472 |       call aNew
+                _.timeMsSnapshot = _.$timeMs;                                        // #473 |       x3E = x12
+                _.timeMsAcc = _.$data = 0;                                           // #474 |       x3F = x00 = 0x00
+            }                                                                        // #475 |       goto #492
 
             // type: ENTRY
             function $loop() {
-                processTimeMs();                                                     // #478 | loop: goto pTMs
-                processRandomizer();                                                 // #479 | :     goto pRnd
+                processTimeMs();                                                     // #476 | loop: goto pTMs
+                processRandomizer();                                                 // #477 | :     goto pRnd
                 while (true) {                                                       //      |
-                    _.$aluA = _.$data = DEFINE.TIME_MS_PER_FRAME;                    // #480 | :     x01 = x00 = 0x11
-                    _.$aluB = _.timeMsAcc;                                           // #481 |       x02 = x3F
-                    if (!_.$aluLte) break;                                           // #482 |       if (!x0C) goto #492
-                    processKeypad();                                                 // #483 |       goto pKpd
-                    processKeypadDown();                                             // #484 | :     goto pKDn
-                    processAutoDown();                                               // #485 | :     goto pADn
-                    processActions();                                                // #486 | :     goto pAct
-                    processLock();                                                   // #487 | :     goto pLck
-                    _.$aluA = _.timeMsAcc;                                           // #488 | :     x01 = x3F
-                    _.$aluB = _.$data = DEFINE.TIME_MS_PER_FRAME;                    // #489 |       x02 = x00 = 0x11
-                    _.timeMsAcc = _.$aluSub;                                         // #490 |       x3F = x04
-                }                                                                    // #491 |       goto #480
-            }                                                                        // #492 | :     goto #495
+                    _.$aluA = _.$data = DEFINE.TIME_MS_PER_FRAME;                    // #478 | :     x01 = x00 = 0x11
+                    _.$aluB = _.timeMsAcc;                                           // #479 |       x02 = x3F
+                    if (!_.$aluLte) break;                                           // #480 |       if (!x0C) goto #490
+                    processKeypad();                                                 // #481 |       goto pKpd
+                    processKeypadDown();                                             // #482 | :     goto pKDn
+                    processAutoDown();                                               // #483 | :     goto pADn
+                    processActions();                                                // #484 | :     goto pAct
+                    processLock();                                                   // #485 | :     goto pLck
+                    _.$aluA = _.timeMsAcc;                                           // #486 | :     x01 = x3F
+                    _.$aluB = _.$data = DEFINE.TIME_MS_PER_FRAME;                    // #487 |       x02 = x00 = 0x11
+                    _.timeMsAcc = _.$aluSub;                                         // #488 |       x3F = x04
+                }                                                                    // #489 |       goto #478
+            }                                                                        // #490 | :     goto #493
 
-                                                                                     // #493 | main: goto init
-                                                                                     // #494 | :     goto loop
-                                                                                     // #495 | :     goto #494
+                                                                                     // #491 | main: goto init
+                                                                                     // #492 | :     goto loop
+                                                                                     // #493 | :     goto #492
+                                                                                     // #494 |       nop
+                                                                                     // #495 |       nop
                                                                                      // #496 |       nop
                                                                                      // #497 |       nop
                                                                                      // #498 |       nop
@@ -1645,7 +1644,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT     = 2
                 ],
                 program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range, for 60 fps you can go as low as 6-bit
+                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range; 6-bit works for 16..64 fps (with sizeX: 6)
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
