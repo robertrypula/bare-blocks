@@ -736,6 +736,7 @@
                 sizeY: DEFINE.SIZE_Y,
                 timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
+                timeMode: 'ms',
                 io: {
                     getKeypad: () => $keypad,
                     setKeypad: (value) => {
@@ -782,6 +783,7 @@
             inputKeys;
             program;
 
+            timeMode;
             maxDeltaMs;
             maxStepMs;
             lastTime;
@@ -799,8 +801,15 @@
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
 
+                this.timeMode = config.timeMode ?? this.program.timeMode ?? 'ms';
+                if (this.timeMode !== 'ms' && this.timeMode !== 'tick') {
+                    throw new RangeError(`timeMode (${this.timeMode}) must be 'ms' or 'tick'`);
+                }
+
                 this.maxDeltaMs = 250;
-                this.maxStepMs = Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
+                this.maxStepMs = this.timeMode === 'tick'
+                    ? this.program.timeMsPerFrame
+                    : Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
                 this.lastTime = null;
                 this.timeOffset = 0;
 
@@ -972,12 +981,18 @@
                 });
             }
 
+            timeConvert(time) {
+                return this.timeMode === 'tick'
+                    ? Math.floor(time / this.program.timeMsPerFrame)
+                    : Math.round(time);
+            }
+
             callInit(time) {
-                this.program.entry.init(Math.round(time));
+                this.program.entry.init(this.timeConvert(time));
             }
 
             callLoop(time) {
-                this.program.entry.loop(Math.round(time));
+                this.program.entry.loop(this.timeConvert(time));
             }
 
             step(time) {
