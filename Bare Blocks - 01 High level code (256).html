@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
+    <title>Bare Blocks Game (256-word) for microcontrollers or homemade CPUs</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <script>
@@ -14,7 +14,7 @@
         // | |_) | / ___ \ |  _ < | |___   | |_) || |___ | |_| || |___ | . \   ___) |
         // |____/ /_/   \_\|_| \_\|_____|  |____/ |_____| \___/  \____||_|\_\ |____/
         //
-        //                              Bare Blocks Game
+        //                       Bare Blocks Game (256-word)
         //
         // Under the hood
         //   - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
@@ -26,40 +26,41 @@
         //       - Comparisons: ==, < (no !=, <=, >, >=)
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
         //   - Tiny RAM footprint
-        //       - 23 variables
+        //       - 15 variables
         //       - 1 word per display row (16 row variables by default)
-        //       - $keypad and $timeMs I/O registers
-        //   - Tiny ROM footprint
+        //       - $keypad and $timeTick I/O registers
+        //   - Tiny data ROM footprint
         //       - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
         //       - Each pixel is 2D vector (0bXXYY) stored in 4-bit entry
+        //   - Tiny program ROM footprint
+        //       - Fits in 256 instructions (8-bit Program Counter)
         //   - Tiny Program Counter stack (no recursion)
-        //       - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
-        //       - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
-        //             actionNewGame -> bDraw -> bGetXYMask
-        //             updateFlagGrounded -> bIsColliding -> bGetXYMask
+        //       - 21 functions: 15 single-call (GOTO), 4 multi-call (CALL/RET), 2 entry points
+        //       - Max CALL/RET stack depth: 2 (fits a 1-bit PC stack pointer)
+        //             bDraw -> bGetXYMask
+        //             bIsColliding -> bGetXYMask
         //   - Keypad input
-        //       - Bit 0 = DOWN (key timer #1)
-        //       - Bits 1..4 = LEFT, RIGHT, ROTATE, NEW_GAME (key timer #2)
-        //       - Built-in key repeat delay & rate
-        //       - Up to two keys processed in one frame: DOWN + one of the other keys like LEFT, RIGHT, ROTATE
+        //       - Bit 0 = DOWN
+        //       - Bits 1..3 = LEFT, RIGHT, ROTATE (MSB wins)
+        //       - Up to two keys processed in one frame: DOWN + one of LEFT, RIGHT, ROTATE (tuned for 1..16 fps)
+        //       - New game via manual CPU reset
         //   - Timing
-        //       - Frames are equally spaced based on $timeMs (1 ms counter)
-        //   - Configurable word size, display dimensions, and target FPS
+        //       - Frames driven by external $timeTick counter (increments once per frame, e.g. 8 Hz)
+        //       - Constant auto-down interval (500 ms), reused as the floor lock timer once grounded
+        //   - Configurable word size, display dimensions, and target FPS (1..16 fps)
         //
         // Gameplay
-        //   - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
-        //   - Lock delay with a move limit (so you can't stall forever on a ledge)
-        //   - Separate repeat timer for DOWN so you can move diagonally in one frame
+        //   - All 7 classic shapes, constant fall speed, diagonal movement on DOWN + LEFT/RIGHT/ROTATE
+        //   - Move-reset lock delay once grounded (uncapped) without stalling mid-air gravity
         //   - Simple loop-cycle piece randomizer
         //
-        // Skipped to keep it small and fast
-        //   - No score, level, or line counters (game speeds up linearly as rows are cleared)
-        //   - No next-piece preview or hold slot
-        //   - No hard drop or ghost piece
-        //   - No full last-key-wins (LKW) support (a separate repeat timer for DOWN works well and is simpler)
-        //   - No full SRS kick tables or T-spin rules (just simple left/right wall kicks)
-        //   - No 7-bag randomizer
-        //   - No sound, pause state, or line-clear animations
+        // Skipped to fit in 256 program ROM words
+        //   - No software NEW_GAME button (use CPU reset)
+        //   - No wall kicks, lock move limit, dedicated lock timer, or speed-up per cleared row
+        //   - No key repeat timers
+        //   - No score, level, or line counters
+        //   - No next-piece preview, hold slot, hard drop, or ghost piece
+        //   - No 7-bag randomizer, sound, pause state, or line-clear animations
         //
         // Project started a long time ago in 2022 as an experiment with redux-style
         // programming. It evolved into something that is as close as possible
@@ -89,53 +90,33 @@
             };
 
             initInt('wordSize',  30, 6, 30);
-            initInt('targetFps', 60, 1, 1000);
+            initInt('targetFps',  8, 1, 16);
             initInt('sizeX',     Math.min(8, config.wordSize), 6, config.wordSize);
             initInt('sizeY',     16, 6, 60);
 
             const timeMsPerFrame = Math.round(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
 
-            // wordSize | max uint | targetFps range
-            // ---------+----------+-------------------
-            // 10 bit+  |    1023+ |  1 .. 1000 fps
-            //  9 bit   |     511  |  2 ..  666 fps
-            //  8 bit   |     255  |  4 ..  285 fps
-            //  7 bit   |     127  |  8 ..  133 fps
-            //  6 bit   |      63  | 16 ..   64 fps
-            //  5 bit   |      31  | none at 1 ms tick
+            // wordSize | max uint | max sizeX | targetFps range
+            // ---------+----------+-----------+-----------------
+            // 10 bit+  |    1023+ |    10+    |  1 .. 16 fps
+            //  9 bit   |     511  |     9     |  1 .. 16 fps
+            //  8 bit   |     255  |     8     |  1 .. 16 fps
+            //  7 bit   |     127  |     7     |  1 .. 16 fps
+            //  6 bit   |      63  |     6     |  1 .. 16 fps
+            //  5 bit   |      31  |     5*    |  1 .. 16 fps  (*with minor tweaks)
 
-            // targetFps | timeMsPerFrame | game fps   | drift
-            // ----------+----------------+------------+----------------
-            //  1000 fps |           1 ms | 1000.0 fps |   0.0%  (exact)
-            //   750 fps |           1 ms | 1000.0 fps | +33.3%
-            //   540 fps |           2 ms |  500.0 fps |  -7.4%
-            //   500 fps |           2 ms |  500.0 fps |   0.0%  (exact)
-            //   480 fps |           2 ms |  500.0 fps |  +4.2%
-            //   360 fps |           3 ms |  333.3 fps |  -7.4%
-            //   250 fps |           4 ms |  250.0 fps |   0.0%  (exact)
-            //   240 fps |           4 ms |  250.0 fps |  +4.2%
-            //   200 fps |           5 ms |  200.0 fps |   0.0%  (exact)
-            //   180 fps |           6 ms |  166.7 fps |  -7.4%
-            //   165 fps |           6 ms |  166.7 fps |  +1.0%
-            //   144 fps |           7 ms |  142.9 fps |  -0.8%
-            //   125 fps |           8 ms |  125.0 fps |   0.0%  (exact)
-            //   120 fps |           8 ms |  125.0 fps |  +4.2%
-            //   100 fps |          10 ms |  100.0 fps |   0.0%  (exact)
-            //    90 fps |          11 ms |   90.9 fps |  +1.0%
-            //    75 fps |          13 ms |   76.9 fps |  +2.6%
-            //    60 fps |          17 ms |   58.8 fps |  -2.0%
-            //    50 fps |          20 ms |   50.0 fps |   0.0%  (exact)
-            //    40 fps |          25 ms |   40.0 fps |   0.0%  (exact)
-            //    30 fps |          33 ms |   30.3 fps |  +1.0%
-            //    25 fps |          40 ms |   25.0 fps |   0.0%  (exact)
-            //    20 fps |          50 ms |   20.0 fps |   0.0%  (exact)
-            //    10 fps |         100 ms |   10.0 fps |   0.0%  (exact)
-            //     8 fps |         125 ms |    8.0 fps |   0.0%  (exact)
-            //     5 fps |         200 ms |    5.0 fps |   0.0%  (exact)
-            //     4 fps |         250 ms |    4.0 fps |   0.0%  (exact)
-            //     2 fps |         500 ms |    2.0 fps |   0.0%  (exact)
-            //     1 fps |        1000 ms |    1.0 fps |   0.0%  (exact)
+            // targetFps | timeMsPerFrame | game fps  | drift
+            // ----------+----------------+-----------+---------------
+            //    16 fps |          63 ms |  15.9 fps | -0.8%
+            //    12 fps |          83 ms |  12.0 fps | +0.4%
+            //    10 fps |         100 ms |  10.0 fps |  0.0% (exact)
+            //     8 fps |         125 ms |   8.0 fps |  0.0% (exact)
+            //     6 fps |         167 ms |   6.0 fps | -0.2%
+            //     5 fps |         200 ms |   5.0 fps |  0.0% (exact)
+            //     4 fps |         250 ms |   4.0 fps |  0.0% (exact)
+            //     2 fps |         500 ms |   2.0 fps |  0.0% (exact)
+            //     1 fps |        1000 ms |   1.0 fps |  0.0% (exact)
 
             // =========================================================================================================
             // DEFINES - when computed you can use them as immediate values in the low level code
@@ -157,35 +138,19 @@
             // block
             DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixels) per shape
             DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
-            DEFINE.B_SHAPE_I               = 0 * DEFINE.B_SHAPES_STRIDE;
-            DEFINE.B_RANDOM_SHAPE_INIT     = DEFINE.B_SHAPE_I;
-            DEFINE.B_ROTATION_NORTH        = 0;
-            DEFINE.B_ROTATION_SOUTH        = 2;
+            DEFINE.B_RANDOM_SHAPE_INIT     = 0;
             DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
             DEFINE.B_NEW_Y                 = 0;
-            DEFINE.B_NEW_R                 = DEFINE.B_ROTATION_NORTH;
+            DEFINE.B_NEW_R                 = 0;
 
-            // keypad (bit 0 = DOWN channel; bits 1..4 = decoded key 1..4)
+            // keypad (bit 0 = DOWN channel; bits 1..3 = decoded key 1..3)
             DEFINE.KEY_DOWN_MASK           = 0b00001;
             DEFINE.KEY_LEFT                = 1;
             DEFINE.KEY_RIGHT               = 2;
             DEFINE.KEY_ROTATE              = 3;
-            DEFINE.KEY_NEW_GAME            = 4;
 
-            // timing                                          fps examples: 100 60 50 40 25 20  10   8   5   4   2    1
-            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;      // ms:      10 17 20 25 40 50 100 125 200 250 500 1000
-            DEFINE.REPEAT_DEFAULT          = msToFrames(500);     // frames:  50 29 25 20 13 10   5   4   3   2   1    1
-            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);      // frames:   8  5  4  3  2  2   1   1   1   1   1    1
-            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);     // frames:  16  9  8  6  4  3   2   1   1   1   1    1
-            DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);      // frames:   3  2  2  1  1  1   1   1   1   1   1    1
-            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(48);      // frames:   5  3  2  2  1  1   1   1   1   1   1    1
-            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);    // frames: 100 59 50 40 25 20  10   8   5   4   2    1
-            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);      // frames:   8  5  4  3  2  2   1   1   1   1   1    1
-            DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);      // frames:   2  1  1  1  1  1   1   1   1   1   1    1
-            DEFINE.LOCK_DELAY              = msToFrames(500);     // frames:  50 29 25 20 13 10   5   4   3   2   1    1
-            DEFINE.LOCK_MOVES_MAX          = 15;
-            DEFINE.TIME_MS_PER_FRAME_M1    = DEFINE.TIME_MS_PER_FRAME - 1;
-            DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
+            // timing                                          fps examples: 16 12 10  8  6  5  4  2  1
+            DEFINE.AUTO_DOWN_DELAY         = msToFrames(500);  // frames:     8  6  5  4  3  3  2  1  1
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -202,7 +167,7 @@
             // =========================================================================================================
 
             // I/O
-            let $timeMs = 0;
+            let $timeTick = 0;         // external frame tick counter (increments once per frame)
             let $keypad = 0;
             let $display = [  // default 16 rows; resized when length !== SIZE_Y
                 0b00000000,   // row #0
@@ -226,8 +191,8 @@
             // scratch
             let a = 0;                 // accumulator / bitmask / return value
             let i = 0;                 // loop counter
-            let x = 0;                 // pixel X or temp
-            let y = 0;                 // pixel Y or temp
+            let x = 0;                 // pixel X
+            let y = 0;                 // pixel Y
 
             // state
             let flagRunning = 0;
@@ -238,17 +203,9 @@
             let bS = 0;
             let bRandomShape = 0;
             let key = 0;
-            let keyRaw = 0;
             let keyDown = 0;
-            let keyDownRaw = 0;
-            let timerKeyRepeat = 0;
-            let timerKeyDown = 0;
             let timerAutoDown = 0;
-            let timerLock = 0;
-            let autoDownDelay = 0;
-            let lockMovesRemaining = 0;
-            let timeMsSnapshot = 0;
-            let timeMsAcc = 0;
+            let timeTickSnapshot = 0;
 
             // =========================================================================================================
             // CONSTANTS - stored in data ROM
@@ -322,14 +279,6 @@
                 }
             }
 
-            function updateAutoDownDelay() {                                                  // type: GOTO | called: 1x
-                if (DEFINE.AUTO_DOWN_DELAY_CLAMP < autoDownDelay) {
-                    autoDownDelay -= DEFINE.AUTO_DOWN_DELAY_STEP;
-                } else {
-                    autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MIN;
-                }
-            }
-
             function displayFullRowsClear() {                                                 // type: GOTO | called: 1x
                 i = DEFINE.SIZE_Y;
                 y = DEFINE.SIZE_Y;
@@ -338,9 +287,7 @@
                     i--;
                     a = $display[i];
 
-                    if (a === DEFINE.ROW_FULL) {
-                        updateAutoDownDelay();
-                    } else {
+                    if (a < DEFINE.ROW_FULL) {
                         y--;
                         $display[y] = a;
                     }
@@ -392,7 +339,7 @@
                 }
             }
 
-            function bIsColliding() {                                                    // type: CALL/RET | called: 10x
+            function bIsColliding() {                                                     // type: CALL/RET | called: 5x
                 i = 4;
 
                 while (i) {
@@ -406,79 +353,13 @@
                 }
             }
 
-            function bWallKick() {                                                            // type: GOTO | called: 1x
-                bX--;
-                bIsColliding();
-                if (!a) {
-                    return;
-                }
-                bX++;
-
-                bX++;
-                bIsColliding();
-                if (!a) {
-                    return;
-                }
-                bX--;
-
-                if (!(bS === DEFINE.B_SHAPE_I)) {
-                    return;
-                }
-
-                if (bR === DEFINE.B_ROTATION_NORTH) {
-                    bX -= 2;
-                    bIsColliding();
-                    if (!a) {
-                        return;
-                    }
-                    bX += 2;
-                } else if (bR === DEFINE.B_ROTATION_SOUTH) {
-                    bX += 2;
-                    bIsColliding();
-                    if (!a) {
-                        return;
-                    }
-                    bX -= 2;
-                }
-            }
-
             function bNew() {                                                             // type: CALL/RET | called: 2x
                 bX = DEFINE.B_NEW_X;
                 bY = DEFINE.B_NEW_Y;
                 bR = DEFINE.B_NEW_R;
                 bS = bRandomShape;
-                timerLock = DEFINE.LOCK_DELAY;
-                lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
-            }
-
-            function updateFlagGrounded() {                                               // type: CALL/RET | called: 2x
-                bY++;
-                bIsColliding();
-                bY--;
-
-                if (a) {
-                    flagGrounded = 1;
-                } else {
-                    flagGrounded = 0;
-                }
-            }
-
-            function updateTimerLock() {                                                  // type: CALL/RET | called: 3x
-                if ((timerLock < DEFINE.LOCK_DELAY) && lockMovesRemaining) {
-                    timerLock = DEFINE.LOCK_DELAY;
-                    lockMovesRemaining--;
-                }
-            }
-
-            function actionNewGame() {                                                    // type: CALL/RET | called: 2x
-                displayClear();
-                bNew();
-                bDraw();
-
-                autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
-                timerAutoDown = autoDownDelay;
                 flagGrounded = 0;
-                flagRunning = 1;
+                timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
             }
 
             function actionLeft() {                                                           // type: GOTO | called: 1x
@@ -487,8 +368,6 @@
 
                 if (a) {
                     bX++;
-                } else {
-                    updateTimerLock();
                 }
             }
 
@@ -498,8 +377,6 @@
 
                 if (a) {
                     bX--;
-                } else {
-                    updateTimerLock();
                 }
             }
 
@@ -508,13 +385,7 @@
                 bIsColliding();
 
                 if (a) {
-                    bWallKick();
-                }
-
-                if (a) {
                     bR = (bR + 3) & 0x3;
-                } else {
-                    updateTimerLock();
                 }
             }
 
@@ -524,20 +395,25 @@
 
                 if (a) {
                     bY--;
-                } else {
-                    timerLock = DEFINE.LOCK_DELAY;
-                    lockMovesRemaining = DEFINE.LOCK_MOVES_MAX;
+
+                    if (flagGrounded) {
+                        return;
+                    }
                 }
+
+                flagGrounded = a;  // 0 on move, non-zero pixel mask on first floor collision
+                timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
             }
 
-            function updateKeyRaw() {                                                         // type: GOTO | called: 1x
+            function processKeypad() {                                                        // type: GOTO | called: 1x
+                keyDown = $keypad & DEFINE.KEY_DOWN_MASK;
                 a = $keypad >> 1;  // skip bit 0 (DOWN)
-                keyRaw = 0;
+                key = 0;
                 i = 1;
 
                 while (a) {
                     if (a & 1) {
-                        keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
+                        key = i;  // MSB wins: ROTATE > RIGHT > LEFT
                     }
 
                     a = a >> 1;
@@ -545,72 +421,13 @@
                 }
             }
 
-            function updateTimerKeyRepeat() {                                             // type: CALL/RET | called: 2x
-                timerKeyRepeat = DEFINE.REPEAT_DEFAULT;
-
-                if (key === DEFINE.KEY_LEFT || key === DEFINE.KEY_RIGHT) {
-                    timerKeyRepeat = x;
-                }
-            }
-
-            function processKeypad() {                                                        // type: GOTO | called: 1x
-                x = keyRaw;
-                updateKeyRaw();
-
-                if (x === keyRaw) {  // x is previous keyRaw
-                    key = 0;
-
-                    if (keyRaw && timerKeyRepeat === 0) {
-                        key = keyRaw;
-                        x = DEFINE.REPEAT_RATE_ARROWS;
-                        updateTimerKeyRepeat();
-                    }
-                } else {
-                    key = keyRaw;
-                    x = DEFINE.REPEAT_DELAY_ARROWS;
-                    updateTimerKeyRepeat();
-                }
-
-                if (timerKeyRepeat) {
-                    timerKeyRepeat--;
-                }
-            }
-
-            function processKeypadDown() {                                                    // type: GOTO | called: 1x
-                x = keyDownRaw;
-                keyDownRaw = $keypad & DEFINE.KEY_DOWN_MASK;
-
-                if (x === keyDownRaw) {  // x is previous keyDownRaw
-                    keyDown = 0;
-
-                    if (keyDownRaw && timerKeyDown === 0) {
-                        keyDown = 1;
-                        timerKeyDown = DEFINE.REPEAT_RATE_DOWN;
-                    }
-                } else {
-                    keyDown = keyDownRaw;
-                    timerKeyDown = DEFINE.REPEAT_DELAY_DOWN;
-                }
-
-                if (timerKeyDown) {
-                    timerKeyDown--;
-                }
-            }
-
             function processAutoDown() {                                                      // type: GOTO | called: 1x
-                if (!flagRunning) {
-                    return;
-                }
-
-                if (keyDown) {
-                    timerAutoDown = autoDownDelay;
-                } else if (timerAutoDown === 0) {
-                    keyDown = 1;
-                    timerAutoDown = autoDownDelay;
-                }
-
                 if (timerAutoDown) {
                     timerAutoDown--;
+                }
+
+                if (timerAutoDown === 0) {
+                    keyDown = 1;
                 }
             }
 
@@ -619,40 +436,31 @@
                     return;
                 }
 
-                if (key === DEFINE.KEY_NEW_GAME) {
-                    actionNewGame();
-                    return;
-                }
-
-                if (!flagRunning) {
-                    return;
-                }
-
                 bErase();
 
-                if (key === DEFINE.KEY_LEFT) {
-                    actionLeft();
-                } else if (key === DEFINE.KEY_RIGHT) {
-                    actionRight();
-                } else if (key === DEFINE.KEY_ROTATE) {
-                    actionRotate();
+                if (key) {
+                    if (key === DEFINE.KEY_LEFT) {
+                        actionLeft();
+                    } else if (key === DEFINE.KEY_RIGHT) {
+                        actionRight();
+                    } else {
+                        actionRotate();
+                    }
+
+                    if (!a && flagGrounded) {
+                        timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
+                    }
                 }
 
                 if (keyDown) {
                     actionDown();
                 }
 
-                updateFlagGrounded();
                 bDraw();
             }
 
             function processLock() {                                                          // type: GOTO | called: 1x
-                if (!flagRunning || !flagGrounded) {
-                    return;
-                }
-
-                if (timerLock) {
-                    timerLock--;
+                if (!flagGrounded || timerAutoDown) {
                     return;
                 }
 
@@ -662,21 +470,9 @@
 
                 if (a) {
                     flagRunning = 0;
-                } else {
-                    updateFlagGrounded();
                 }
 
                 bDraw();
-                timerAutoDown = autoDownDelay;
-            }
-
-            function processTimeMs() {                                                        // type: GOTO | called: 1x
-                x = timeMsSnapshot;
-                timeMsSnapshot = $timeMs;
-
-                // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
-                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
             }
 
             function processRandomizer() {                                                    // type: GOTO | called: 1x
@@ -689,29 +485,30 @@
 
             function $init() {                                                                            // type: ENTRY
                 bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
-                keyRaw = 0;
-                keyDownRaw = 0;
-                timerKeyRepeat = 0;
-                timerKeyDown = 0;
-                actionNewGame();
+                displayClear();
+                bNew();
+                bDraw();
 
-                timeMsSnapshot = $timeMs;
-                timeMsAcc = 0;
+                flagRunning = 1;
+                timeTickSnapshot = $timeTick;
             }
 
             function $loop() {                                                                            // type: ENTRY
-                processTimeMs();
+                if (!flagRunning) {
+                    return;
+                }
+
                 processRandomizer();
 
-                while (DEFINE.TIME_MS_PER_FRAME_M1 < timeMsAcc) {
-                    processKeypad();
-                    processKeypadDown();
-                    processAutoDown();
-                    processActions();
-                    processLock();
-
-                    timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
+                if ($timeTick === timeTickSnapshot) {
+                    return;
                 }
+
+                timeTickSnapshot = $timeTick;
+                processKeypad();
+                processAutoDown();
+                processActions();
+                processLock();
             }
 
             // =========================================================================================================
@@ -734,9 +531,9 @@
             return {
                 sizeX: DEFINE.SIZE_X,
                 sizeY: DEFINE.SIZE_Y,
-                timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
+                timeMsPerFrame,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
-                timeMode: 'ms',
+                timeMode: 'tick',
                 io: {
                     getKeypad: () => $keypad,
                     setKeypad: (value) => {
@@ -751,12 +548,12 @@
                     },
                 },
                 entry: {
-                    init: (timeMs) => {
-                        $timeMs = maskWord('timeMs', timeMs);
+                    init: (timeTick) => {
+                        $timeTick = maskWord('timeTick', timeTick);
                         $init();
                     },
-                    loop: (timeMs) => {
-                        $timeMs = maskWord('timeMs', timeMs);
+                    loop: (timeTick) => {
+                        $timeTick = maskWord('timeTick', timeTick);
                         $loop();
                     },
                 },
@@ -982,9 +779,11 @@
             }
 
             timeConvert(time) {
+                const timeMs = Math.round(time);
+
                 return this.timeMode === 'tick'
-                    ? Math.floor(time / this.program.timeMsPerFrame)
-                    : Math.round(time);
+                    ? Math.floor(timeMs / this.program.timeMsPerFrame)
+                    : timeMs;
             }
 
             callInit(time) {
@@ -1362,7 +1161,7 @@
             const gameMsElement  = document.getElementById('ms-game');
             const displayElement = document.getElementById('fps-display');
 
-            const fpsOverride = null;  // set to null to use monitor refresh rate
+            const fpsOverride = 8;  // set to null to use monitor refresh rate
             const targetFps = fpsOverride ?? await detectStartupFps();
             const ARROW = '\u25BC';
 
@@ -1374,12 +1173,11 @@
                 inputKeys: [
                     { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  },  // KEY_LEFT      = 1
                     { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              },  // KEY_ROTATE    = 3
-                    { codes: ['Space'             ], label: 'NEW', bit: 4              },  // KEY_NEW_GAME  = 4
                     { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              },  // KEY_DOWN_MASK = 0b00001
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT     = 2
                 ],
                 program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range; 6-bit works for 16..64 fps (with sizeX: 6)
+                    wordSize: 8,  // 6-bit covers the full 1..16 fps range (with sizeX: 6)
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
@@ -1417,7 +1215,7 @@
 
     <footer>
         <div>
-            Use Arrows/WSAD &amp; Space
+            Use Arrows/WSAD (reload page for new game)
         </div>
         <div>
             Game: <span id="fps-game">--</span> fps (<span id="ms-game">--</span> ms)

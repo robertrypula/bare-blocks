@@ -982,9 +982,11 @@
             }
 
             timeConvert(time) {
+                const timeMs = Math.round(time);
+
                 return this.timeMode === 'tick'
-                    ? Math.floor(time / this.program.timeMsPerFrame)
-                    : Math.round(time);
+                    ? Math.floor(timeMs / this.program.timeMsPerFrame)
+                    : timeMs;
             }
 
             callInit(time) {
