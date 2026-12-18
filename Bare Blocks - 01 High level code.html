@@ -21,9 +21,9 @@
         //   - Runs on tiny word sizes (as low as 6-bit out of the box, 5-bit with minor tweaks)
         //   - Only global variables - no function parameters or return values, no local variables
         //       - No data stack makes porting to homemade CPU easier
-        //   - Minimal ALU & branching (unsigned integers only, 10 operations)
+        //   - Minimal ALU & branching (unsigned integers only, 9 operations)
         //       - Arithmetic & bitwise: +, -, &, |, ~, <<, >> (no *, /, %, ^)
-        //       - Comparisons: ==, <, <= (no !=, >, >=)
+        //       - Comparisons: ==, < (no !=, <=, >, >=)
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
         //   - Tiny RAM footprint
         //       - 23 variables
@@ -35,8 +35,8 @@
         //   - Tiny Program Counter stack (no recursion)
         //       - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
         //       - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
-        //             actionNewGame -> bDraw -> bGetXY
-        //             updateFlagGrounded -> bIsColliding -> bGetXY
+        //             actionNewGame -> bDraw -> bGetXYMask
+        //             updateFlagGrounded -> bIsColliding -> bGetXYMask
         //   - Keypad input
         //       - Bit 0 = DOWN (key timer #1)
         //       - Bits 1..4 = LEFT, RIGHT, ROTATE, NEW_GAME (key timer #2)
@@ -171,7 +171,6 @@
             DEFINE.KEY_RIGHT               = 2;
             DEFINE.KEY_ROTATE              = 3;
             DEFINE.KEY_NEW_GAME            = 4;
-            DEFINE.KEY_BITS                = 4;
 
             // timing                                          fps examples: 100 60 50 40 25 20  10   8   5   4   2    1
             DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;      // ms:      10 17 20 25 40 50 100 125 200 250 500 1000
@@ -185,6 +184,7 @@
             DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);      // frames:   2  1  1  1  1  1   1   1   1   1   1    1
             DEFINE.LOCK_DELAY              = msToFrames(500);     // frames:  50 29 25 20 13 10   5   4   3   2   1    1
             DEFINE.LOCK_MOVES_MAX          = 15;
+            DEFINE.TIME_MS_PER_FRAME_M1    = DEFINE.TIME_MS_PER_FRAME - 1;
             DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
 
             for (const [name, value] of Object.entries(DEFINE)) {
@@ -224,13 +224,13 @@
             ];
 
             // scratch
-            let a = 0;                 // accumulator / parameter / return value
+            let a = 0;                 // accumulator / bitmask / return value
             let i = 0;                 // loop counter
             let x = 0;                 // pixel X or temp
             let y = 0;                 // pixel Y or temp
 
             // state
-            let flagGameOver = 0;
+            let flagRunning = 0;
             let flagGrounded = 0;
             let bX = 0;
             let bY = 0;
@@ -303,30 +303,23 @@
             // =========================================================================================================
 
             function pixelSet() {                                                             // type: GOTO | called: 1x
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
                 a = a | $display[y];
                 $display[y] = a;
             }
 
             function pixelClear() {                                                           // type: GOTO | called: 1x
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
                 a = ~a;
                 a = a & $display[y];
                 $display[y] = a;
             }
 
             function pixelRead() {                                                            // type: GOTO | called: 1x
-                // no '< 0' check needed - unsigned wraparound in bGetXY() maps negatives to high values
-                if (DEFINE.SIZE_X <= x || DEFINE.SIZE_Y <= y) {
+                // no '< 0' check needed - unsigned wraparound in bGetXYMask() maps negatives to high values
+                if (x < DEFINE.SIZE_X && y < DEFINE.SIZE_Y) {
+                    a = a & $display[y];
+                } else {
                     a = 1;
-                    return;
                 }
-
-                a = DEFINE.SIZE_X_M1 - x;
-                a = 1 << a;
-                a = a & $display[y];
             }
 
             function updateAutoDownDelay() {                                                  // type: GOTO | called: 1x
@@ -349,10 +342,7 @@
                         updateAutoDownDelay();
                     } else {
                         y--;
-                        if (i === y) {
-                        } else {
-                            $display[y] = a;
-                        }
+                        $display[y] = a;
                     }
                 }
 
@@ -362,22 +352,24 @@
                 }
             }
 
-            function displayFill() {                                                          // type: GOTO | called: 1x
+            function displayClear() {                                                         // type: GOTO | called: 1x
                 y = DEFINE.SIZE_Y;
 
                 while (y) {
                     y--;
-                    $display[y] = a;
+                    $display[y] = DEFINE.ROW_EMPTY;
                 }
             }
 
-            function bGetXY() {                                                           // type: CALL/RET | called: 3x
+            function bGetXYMask() {                                                       // type: CALL/RET | called: 3x
                 a = bS + i;
                 a = ROM_B[a][bR];
                 x = a >> 2;
                 y = a & 0x3;
                 x = (bX + x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
                 y = (bY + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                a = DEFINE.SIZE_X_M1 - x;
+                a = 1 << a;
             }
 
             function bDraw() {                                                            // type: CALL/RET | called: 3x
@@ -385,7 +377,7 @@
 
                 while (i) {
                     i--;
-                    bGetXY();
+                    bGetXYMask();
                     pixelSet();
                 }
             }
@@ -395,7 +387,7 @@
 
                 while (i) {
                     i--;
-                    bGetXY();
+                    bGetXYMask();
                     pixelClear();
                 }
             }
@@ -405,7 +397,7 @@
 
                 while (i) {
                     i--;
-                    bGetXY();
+                    bGetXYMask();
                     pixelRead();
 
                     if (a) {
@@ -429,8 +421,7 @@
                 }
                 bX--;
 
-                if (bS === DEFINE.B_SHAPE_I) {
-                } else {
+                if (!(bS === DEFINE.B_SHAPE_I)) {
                     return;
                 }
 
@@ -480,15 +471,14 @@
             }
 
             function actionNewGame() {                                                    // type: CALL/RET | called: 2x
-                a = DEFINE.ROW_EMPTY;
-                displayFill();
+                displayClear();
                 bNew();
                 bDraw();
 
                 autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
                 timerAutoDown = autoDownDelay;
                 flagGrounded = 0;
-                flagGameOver = 0;
+                flagRunning = 1;
             }
 
             function actionLeft() {                                                           // type: GOTO | called: 1x
@@ -545,7 +535,7 @@
                 keyRaw = 0;
                 i = 1;
 
-                while (i <= DEFINE.KEY_BITS) {
+                while (a) {
                     if (a & 1) {
                         keyRaw = i;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
                     }
@@ -608,7 +598,7 @@
             }
 
             function processAutoDown() {                                                      // type: GOTO | called: 1x
-                if (flagGameOver) {
+                if (!flagRunning) {
                     return;
                 }
 
@@ -634,7 +624,7 @@
                     return;
                 }
 
-                if (flagGameOver) {
+                if (!flagRunning) {
                     return;
                 }
 
@@ -657,7 +647,7 @@
             }
 
             function processLock() {                                                          // type: GOTO | called: 1x
-                if (flagGameOver || !flagGrounded) {
+                if (!flagRunning || !flagGrounded) {
                     return;
                 }
 
@@ -671,7 +661,7 @@
                 bIsColliding();
 
                 if (a) {
-                    flagGameOver = 1;
+                    flagRunning = 0;
                 } else {
                     updateFlagGrounded();
                 }
@@ -692,7 +682,7 @@
             function processRandomizer() {                                                    // type: GOTO | called: 1x
                 bRandomShape += DEFINE.B_SHAPES_STRIDE;
 
-                if (DEFINE.B_SHAPES_SCALED <= bRandomShape) {
+                if (bRandomShape === DEFINE.B_SHAPES_SCALED) {
                     bRandomShape = 0;
                 }
             }
@@ -713,7 +703,7 @@
                 processTimeMs();
                 processRandomizer();
 
-                while (DEFINE.TIME_MS_PER_FRAME <= timeMsAcc) {
+                while (DEFINE.TIME_MS_PER_FRAME_M1 < timeMsAcc) {
                     processKeypad();
                     processKeypadDown();
                     processAutoDown();
