@@ -470,10 +470,10 @@
 
             function actionNewGame() {                                                    // type: CALL/RET | called: 2x
                 displayClear();
+                autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
                 bNew();
                 bDraw();
 
-                autoDownDelay = DEFINE.AUTO_DOWN_DELAY_MAX;
                 flagGrounded = 0;
                 flagRunning = 1;
             }
@@ -669,15 +669,6 @@
                 }
 
                 bDraw();
-            }
-
-            function processTimeMs() {                                                        // type: GOTO | called: 1x
-                x = timeMsSnapshot;
-                timeMsSnapshot = $timeMs;
-
-                // on a real CPU, unsigned subtraction still gives the right diff when $timeMs wraps
-                y = (timeMsSnapshot - x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
-                timeMsAcc = (timeMsAcc + y) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
             }
 
             function processRandomizer() {                                                    // type: GOTO | called: 1x
