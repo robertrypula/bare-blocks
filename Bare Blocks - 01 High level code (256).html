@@ -451,11 +451,11 @@
                         actionLeft();
                     } else if (key === DEFINE.KEY_RIGHT) {
                         actionRight();
-                    } else if (key === DEFINE.KEY_ROTATE) {
+                    } else {
                         actionRotate();
                     }
 
-                    if (!a) {  // a === 0 means move succeeded
+                    if (!a) {
                         updateLockDelay();
                     }
                 }
@@ -1185,7 +1185,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT  = 0b0100
                 ],
                 program: createBareBlocks({
-                    wordSize: 8,  // 5-bit covers the full 1..16 fps range (with sizeX: 5)
+                    wordSize: 8,
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
