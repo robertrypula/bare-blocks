@@ -18,7 +18,7 @@
         //
         // Under the hood
         //   - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
-        //   - Runs on tiny word sizes (as low as 6-bit out of the box)
+        //   - Runs on tiny word sizes (as low as 5-bit out of the box)
         //   - Only global variables - no function parameters or return values, no local variables
         //       - No data stack makes porting to homemade CPU easier
         //   - Minimal ALU & branching (unsigned integers only, 9 operations)
@@ -26,16 +26,16 @@
         //       - Comparisons: ==, < (no !=, <=, >, >=)
         //       - Conditions optimized for a single JZ (jump-if-zero) instruction
         //   - Tiny RAM footprint
-        //       - 23 variables
+        //       - 22 variables
         //       - 1 word per display row (16 row variables by default)
-        //       - $keypad and $timeMs I/O registers
+        //       - $keypad and $timeTick I/O registers
         //   - Tiny data ROM footprint
         //       - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
         //       - Each pixel is 2D vector (0bXXYY) stored in 4-bit entry
         //   - Tiny program ROM footprint
         //       - Fits in 512 instructions (9-bit Program Counter)
         //   - Tiny Program Counter stack (no recursion)
-        //       - 31 functions: 21 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
+        //       - 30 functions: 20 single-call (GOTO), 8 multi-call (CALL/RET), 2 entry points
         //       - Max CALL/RET stack depth: 3 (fits a 2-bit PC stack pointer)
         //             actionNewGame -> bDraw -> bPixelPrepare
         //             updateFlagGrounded -> bIsColliding -> bPixelPrepare
@@ -45,7 +45,7 @@
         //       - Built-in key repeat delay & rate
         //       - Up to two keys processed in one frame: DOWN + one of the other keys like LEFT, RIGHT, ROTATE
         //   - Timing
-        //       - Frames are equally spaced based on $timeMs (1 ms counter)
+        //       - Frames driven by external $timeTick counter (increments once per frame; catches up missed ticks)
         //   - Configurable word size, display dimensions, and target FPS
         //
         // Gameplay
@@ -90,22 +90,22 @@
                 config[name] = value;
             };
 
-            initInt('wordSize',  30, 6, 30);
+            initInt('wordSize',  30, 5, 30);
             initInt('targetFps', 60, 1, 1000);
             initInt('sizeX',     Math.min(8, config.wordSize), 5, config.wordSize);
-            initInt('sizeY',     16, 6, 60);
+            initInt('sizeY',     16, 6, 28);
 
             const timeMsPerFrame = Math.round(1000 / config.targetFps);
             const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
 
             // wordSize | max uint | max sizeX | targetFps range
-            // ---------+----------+-----------+-------------------
+            // ---------+----------+-----------+-----------------
             // 10 bit+  |    1023+ |    10+    |  1 .. 1000 fps
-            //  9 bit   |     511  |     9     |  2 ..  666 fps
-            //  8 bit   |     255  |     8     |  4 ..  285 fps
-            //  7 bit   |     127  |     7     |  8 ..  133 fps
-            //  6 bit   |      63  |     6     | 16 ..   64 fps
-            //  5 bit   |      31  |     5     | none at 1 ms tick
+            //  9 bit   |     511  |     9     |  1 ..  666 fps
+            //  8 bit   |     255  |     8     |  1 ..  285 fps
+            //  7 bit   |     127  |     7     |  1 ..  133 fps
+            //  6 bit   |      63  |     6     |  1 ..   64 fps
+            //  5 bit   |      31  |     5     |  1 ..   31 fps
 
             // targetFps | timeMsPerFrame | game fps   | drift
             // ----------+----------------+------------+----------------
@@ -174,20 +174,19 @@
             DEFINE.KEY_ROTATE              = 0b01000;
             DEFINE.KEY_NEW_GAME            = 0b10000;
 
-            // timing                                          fps examples: 100 60 50 40 25 20  10   8   5   4   2    1
-            DEFINE.TIME_MS_PER_FRAME       = timeMsPerFrame;      // ms:      10 17 20 25 40 50 100 125 200 250 500 1000
-            DEFINE.REPEAT_DEFAULT          = msToFrames(500);     // frames:  50 29 25 20 13 10   5   4   3   2   1    1
-            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);      // frames:   8  5  4  3  2  2   1   1   1   1   1    1
-            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);     // frames:  16  9  8  6  4  3   2   1   1   1   1    1
-            DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);      // frames:   3  2  2  1  1  1   1   1   1   1   1    1
-            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(48);      // frames:   5  3  2  2  1  1   1   1   1   1   1    1
-            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);    // frames: 100 59 50 40 25 20  10   8   5   4   2    1
-            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);      // frames:   8  5  4  3  2  2   1   1   1   1   1    1
-            DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);      // frames:   2  1  1  1  1  1   1   1   1   1   1    1
-            DEFINE.LOCK_DELAY              = msToFrames(500);     // frames:  50 29 25 20 13 10   5   4   3   2   1    1
+            // timing                                          fps examples: 100 60 50 40 25 20 10  8  5  4  2  1
+            DEFINE.REPEAT_DEFAULT          = msToFrames(500);     // frames:  50 29 25 20 13 10  5  4  3  2  1  1
+            DEFINE.REPEAT_DELAY_DOWN       = msToFrames(80);      // frames:   8  5  4  3  2  2  1  1  1  1  1  1
+            DEFINE.REPEAT_DELAY_ARROWS     = msToFrames(160);     // frames:  16  9  8  6  4  3  2  1  1  1  1  1
+            DEFINE.REPEAT_RATE_DOWN        = msToFrames(32);      // frames:   3  2  2  1  1  1  1  1  1  1  1  1
+            DEFINE.REPEAT_RATE_ARROWS      = msToFrames(48);      // frames:   5  3  2  2  1  1  1  1  1  1  1  1
+            DEFINE.AUTO_DOWN_DELAY_MAX     = msToFrames(1000);    // frames: 100 59 50 40 25 20 10  8  5  4  2  1
+            DEFINE.AUTO_DOWN_DELAY_MIN     = msToFrames(80);      // frames:   8  5  4  3  2  2  1  1  1  1  1  1
+            DEFINE.AUTO_DOWN_DELAY_STEP    = msToFrames(16);      // frames:   2  1  1  1  1  1  1  1  1  1  1  1
+            DEFINE.LOCK_DELAY              = msToFrames(500);     // frames:  50 29 25 20 13 10  5  4  3  2  1  1
             DEFINE.LOCK_MOVES_MAX          = 15;
-            DEFINE.TIME_MS_PER_FRAME_M1    = DEFINE.TIME_MS_PER_FRAME - 1;
             DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
+
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -204,7 +203,7 @@
             // =========================================================================================================
 
             // I/O
-            let $timeMs = 0;
+            let $timeTick = 0;         // external frame tick counter (increments once per frame)
             let $keypad = 0;
             let $display = [  // default 16 rows; resized when length !== SIZE_Y
                 0b00000000,   // row #0
@@ -249,8 +248,7 @@
             let timerLock = 0;
             let autoDownDelay = 0;
             let lockMovesRemaining = 0;
-            let timeMsSnapshot = 0;
-            let timeMsAcc = 0;
+            let timeTickProcessed = 0;
 
             // =========================================================================================================
             // CONSTANTS - stored in data ROM
@@ -698,24 +696,24 @@
                 timerKeyDown = 0;
                 actionNewGame();
 
-                timeMsSnapshot = $timeMs;
-                timeMsAcc = 0;
+                timeTickProcessed = $timeTick;
             }
 
             function $loop() {                                                                            // type: ENTRY
-                processTimeMs();
                 processRandomizer();
 
-                while (DEFINE.TIME_MS_PER_FRAME_M1 < timeMsAcc) {
+                while (!($timeTick === timeTickProcessed)) {
                     processKeypad();
                     processKeypadDown();
                     processAutoDown();
                     processActions();
                     processLock();
 
-                    timeMsAcc -= DEFINE.TIME_MS_PER_FRAME;
+                    // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                    timeTickProcessed = (timeTickProcessed + 1) & DEFINE.WORD_MAX_VALUE;
                 }
             }
+
 
             // =========================================================================================================
             // JS ADAPTER
@@ -737,9 +735,8 @@
             return {
                 sizeX: DEFINE.SIZE_X,
                 sizeY: DEFINE.SIZE_Y,
-                timeMsPerFrame: DEFINE.TIME_MS_PER_FRAME,
+                timeMsPerFrame,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
-                timeMode: 'ms',
                 io: {
                     getKeypad: () => $keypad,
                     setKeypad: (value) => {
@@ -754,16 +751,17 @@
                     },
                 },
                 entry: {
-                    init: (timeMs) => {
-                        $timeMs = maskWord('timeMs', timeMs);
+                    init: (timeTick) => {
+                        $timeTick = maskWord('timeTick', timeTick);
                         $init();
                     },
-                    loop: (timeMs) => {
-                        $timeMs = maskWord('timeMs', timeMs);
+                    loop: (timeTick) => {
+                        $timeTick = maskWord('timeTick', timeTick);
                         $loop();
                     },
                 },
             };
+
         }
     </script>
 
@@ -810,9 +808,7 @@
                 }
 
                 this.maxDeltaMs = 250;
-                this.maxStepMs = this.timeMode === 'tick'
-                    ? this.program.timeMsPerFrame
-                    : Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
+                this.maxStepMs = this.program.timeMsPerFrame;
                 this.lastTime = null;
                 this.timeOffset = 0;
 
@@ -985,12 +981,9 @@
             }
 
             timeConvert(time) {
-                const timeMs = Math.round(time);
-
-                return this.timeMode === 'tick'
-                    ? Math.floor(timeMs / this.program.timeMsPerFrame)
-                    : timeMs;
+                return Math.floor(Math.round(time) / this.program.timeMsPerFrame);
             }
+
 
             callInit(time) {
                 this.program.entry.init(this.timeConvert(time));
