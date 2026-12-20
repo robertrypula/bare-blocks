@@ -45,7 +45,7 @@
         //       - Up to two keys processed in one frame: DOWN + one of LEFT, RIGHT, ROTATE (tuned for 1..16 fps)
         //       - New game via manual CPU reset
         //   - Timing
-        //       - Frames driven by external $tick counter (increments once per frame, e.g. 8 Hz)
+        //       - Frames driven by external $tick counter (increments once per frame; catches up missed ticks)
         //       - Constant auto-down interval (500 ms), reused as the floor lock timer once grounded
         //   - Configurable word size, display dimensions, and target FPS (1..16 fps)
         //
@@ -489,21 +489,20 @@
             }
 
             function $loop() {                                                                            // type: ENTRY
-                if (!flagRunning) {
-                    return;
-                }
-
                 processRandomizer();
 
-                if ($tick === tickLast) {
-                    return;
-                }
+                while (!($tick === tickLast)) {
+                    if (!flagRunning) {
+                        return;
+                    }
 
-                tickLast = $tick;
-                processKeypad();
-                processAutoDown();
-                processActions();
-                processLock();
+                    processKeypad();
+                    processAutoDown();
+                    processActions();
+                    processLock();
+
+                    tickLast = (tickLast + 1) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
+                }
             }
 
             // =========================================================================================================
