@@ -71,7 +71,7 @@
         //
         // Tags
         //   - Bare Blocks / Falling-blocks puzzle game / Brick game
-        //   - Homemade CPU / Microcontroller / 6-bit / 8-bit / Assembly
+        //   - Homemade CPU / Microcontroller / 5-bit / 6-bit / 8-bit / Assembly
         //   - LED matrix / Minimalist game engine
         //
         // https://github.com/robertrypula/bare-blocks
@@ -186,7 +186,6 @@
             DEFINE.LOCK_DELAY              = msToFrames(500);     // frames:  50 29 25 20 13 10  5  4  3  2  1  1
             DEFINE.LOCK_MOVES_MAX          = 15;
             DEFINE.AUTO_DOWN_DELAY_CLAMP   = DEFINE.AUTO_DOWN_DELAY_MIN + DEFINE.AUTO_DOWN_DELAY_STEP;
-
 
             for (const [name, value] of Object.entries(DEFINE)) {
                 if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -705,7 +704,6 @@
                 }
             }
 
-
             // =========================================================================================================
             // JS ADAPTER
             // =========================================================================================================
@@ -752,7 +750,6 @@
                     },
                 },
             };
-
         }
     </script>
 
@@ -775,10 +772,9 @@
             inputKeys;
             program;
 
-            timeMode;
             maxDeltaMs;
             maxStepMs;
-            lastTime;
+            lastFrameTime;
             timeOffset;
 
             constructor(config) {
@@ -793,14 +789,9 @@
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
 
-                this.timeMode = config.timeMode ?? this.program.timeMode ?? 'ms';
-                if (this.timeMode !== 'ms' && this.timeMode !== 'tick') {
-                    throw new RangeError(`timeMode (${this.timeMode}) must be 'ms' or 'tick'`);
-                }
-
                 this.maxDeltaMs = 250;
                 this.maxStepMs = this.program.timeMsPerFrame;
-                this.lastTime = null;
+                this.lastFrameTime = null;
                 this.timeOffset = 0;
 
                 this.animationFrame = this.animationFrame.bind(this);
@@ -971,44 +962,44 @@
                 });
             }
 
-            timeConvert(time) {
-                return Math.floor(Math.round(time) / this.program.timeMsPerFrame);
+            timeConvert(simTime) {
+                return Math.floor(Math.round(simTime) / this.program.timeMsPerFrame);
             }
 
-
-            callInit(time) {
-                this.program.entry.init(this.timeConvert(time));
+            callInit(simTime) {
+                this.program.entry.init(this.timeConvert(simTime));
             }
 
-            callLoop(time) {
-                this.program.entry.loop(this.timeConvert(time));
+            callLoop(simTime) {
+                this.program.entry.loop(this.timeConvert(simTime));
             }
 
-            step(time) {
-                if (this.lastTime === null) {
-                    this.lastTime = time;
-                    this.callInit(time);
-                    this.callLoop(time);
+            step(frameTime) {
+                if (this.lastFrameTime === null) {
+                    this.lastFrameTime = frameTime;
+                    const simTime = frameTime - this.timeOffset;
+                    this.callInit(simTime);
+                    this.callLoop(simTime);
                 } else {
-                    const prevTime = this.lastTime;
-                    const delta = time - prevTime;
+                    const prevFrameTime = this.lastFrameTime;
+                    const delta = frameTime - prevFrameTime;
 
                     if (delta <= 0) {
                         return;
                     }
 
-                    this.lastTime = time;
+                    this.lastFrameTime = frameTime;
 
                     if (delta > this.maxDeltaMs || document.visibilityState === 'hidden') {
                         this.timeOffset += delta;
                         return;
                     }
 
-                    const targetTime = time - this.timeOffset;
-                    let simTime = prevTime - this.timeOffset;
+                    const targetSimTime = frameTime - this.timeOffset;
+                    let simTime = prevFrameTime - this.timeOffset;
 
-                    while (simTime < targetTime) {
-                        simTime = Math.min(simTime + this.maxStepMs, targetTime);
+                    while (simTime < targetSimTime) {
+                        simTime = Math.min(simTime + this.maxStepMs, targetSimTime);
                         this.callLoop(simTime);
                     }
                 }
@@ -1016,8 +1007,8 @@
                 this.renderOutput();
             }
 
-            animationFrame(time) {
-                this.step(time);
+            animationFrame(frameTime) {
+                this.step(frameTime);
                 requestAnimationFrame(this.animationFrame);
             }
 
@@ -1368,7 +1359,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT    = 0b00100
                 ],
                 program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers the full 1..1000 fps range; 6-bit works for 16..64 fps (with sizeX: 6)
+                    wordSize: 10,  // 10-bit covers 1..1000 fps; 5-bit works for 1..31 fps (with sizeX: 5)
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
