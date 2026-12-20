@@ -383,19 +383,18 @@
                 bY++;
                 bIsColliding();
 
-                if (!a) {
+                if (a) {
+                    bY--;
+
+                    if (flagGrounded) {
+                        return;
+                    }
+
+                    flagGrounded = 1;
+                } else {
                     flagGrounded = 0;
-                    timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
-                    return;
                 }
 
-                bY--;
-
-                if (flagGrounded) {
-                    return;
-                }
-
-                flagGrounded = 1;
                 timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
             }
 
