@@ -106,7 +106,7 @@
             //  5 bit   |      31  |     5     |  1 .. 16 fps
 
             // =========================================================================================================
-            // DEFINES - when computed you can use them as immediate values in the low level code
+            // DEFINES
             // =========================================================================================================
 
             const DEFINE = {};
@@ -130,7 +130,7 @@
             DEFINE.B_NEW_Y                 = 0;
             DEFINE.B_NEW_R                 = 0;
 
-            // keypad (bitmasks reused directly as key identifiers)
+            // keypad
             DEFINE.KEY_DOWN                = 0b0001;
             DEFINE.KEY_LEFT                = 0b0010;
             DEFINE.KEY_RIGHT               = 0b0100;
@@ -147,16 +147,16 @@
 
             Object.freeze(DEFINE);
 
-            // console.log(DEFINE);  // print computed defines
+            // console.log(DEFINE);
 
             // =========================================================================================================
-            // VARIABLES - stored in RAM / homemade CPU address space (all unsigned WORD_SIZE-bit integers)
+            // VARIABLES
             // =========================================================================================================
 
             // I/O
-            let $tick = 0;             // external frame tick counter (increments once per frame)
+            let $tick = 0;
             let $keypad = 0;
-            let $display = [  // default 16 rows; resized when length !== SIZE_Y
+            let $display = [  // default 16 rows (resized when length !== SIZE_Y)
                 0b00000000,   // row #0
                 0b00000000,   // row #1
                 0b00000000,   // row #2
@@ -176,10 +176,10 @@
             ];
 
             // scratch
-            let a = 0;                 // accumulator / bitmask / return value
-            let i = 0;                 // loop counter
-            let x = 0;                 // pixel X
-            let y = 0;                 // pixel Y
+            let a = 0;
+            let i = 0;
+            let x = 0;
+            let y = 0;
 
             // state
             let flagRunning = 0;
@@ -195,10 +195,10 @@
             let tickLast = 0;
 
             // =========================================================================================================
-            // CONSTANTS - stored in data ROM
+            // CONSTANTS
             // =========================================================================================================
 
-            const ROM_B = [
+            const B_SHAPES = [
                 // 0: 'I' shape                          0123             0123             0123             0123
                 [0b0001, 0b1000, 0b0010, 0b0100],  //  0 .... (0,1)  |  0 ..#. (2,0)  |  0 .... (0,2)  |  0 .#.. (1,0)
                 [0b0101, 0b1001, 0b0110, 0b0101],  //  1 #### (1,1)  |  1 ..#. (2,1)  |  1 .... (1,2)  |  1 .#.. (1,1)
@@ -243,7 +243,7 @@
             ];
 
             // =========================================================================================================
-            // CODE - stored in program ROM / homemade CPU microcode
+            // CODE
             // =========================================================================================================
 
             function pixelSet() {                                                             // type: GOTO | called: 1x
@@ -294,7 +294,7 @@
             }
 
             function bPixelPrepare() {                                                    // type: CALL/RET | called: 3x
-                a = ROM_B[bS + i][bR];
+                a = B_SHAPES[bS + i][bR];
                 x = a >> 2;
                 y = a & 0x3;
                 x = (bX + x) & DEFINE.WORD_MAX_VALUE;  // remove '& DEFINE.WORD_MAX_VALUE' on real CPU
@@ -1160,7 +1160,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT  = 0b0100
                 ],
                 program: createBareBlocks({
-                    wordSize: 8,  // 5-bit covers the full 1..16 fps range (with sizeX: 5)
+                    wordSize: 8,  // 5-bit covers the full 1..16 fps range
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
