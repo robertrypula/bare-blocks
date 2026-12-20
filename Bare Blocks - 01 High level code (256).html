@@ -28,7 +28,7 @@
         //   - Tiny RAM footprint
         //       - 15 variables
         //       - 1 word per display row (16 row variables by default)
-        //       - $keypad and $timeTick I/O registers
+        //       - $keypad and $tick I/O registers
         //   - Tiny data ROM footprint
         //       - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
         //       - Each pixel is 2D vector (0bXXYY) stored in 4-bit entry
@@ -45,7 +45,7 @@
         //       - Up to two keys processed in one frame: DOWN + one of LEFT, RIGHT, ROTATE (tuned for 1..16 fps)
         //       - New game via manual CPU reset
         //   - Timing
-        //       - Frames driven by external $timeTick counter (increments once per frame, e.g. 8 Hz)
+        //       - Frames driven by external $tick counter (increments once per frame, e.g. 8 Hz)
         //       - Constant auto-down interval (500 ms), reused as the floor lock timer once grounded
         //   - Configurable word size, display dimensions, and target FPS (1..16 fps)
         //
@@ -94,8 +94,7 @@
             initInt('sizeX',     Math.min(8, config.wordSize), 5, config.wordSize);
             initInt('sizeY',     16, 6, 28);
 
-            const timeMsPerFrame = Math.round(1000 / config.targetFps);
-            const msToFrames     = (ms) => Math.max(1, Math.round(ms / timeMsPerFrame));
+            const msToFrames = (ms) => Math.max(1, Math.round((ms * config.targetFps) / 1000));
 
             // wordSize | max uint | max sizeX | targetFps range
             // ---------+----------+-----------+-----------------
@@ -105,18 +104,6 @@
             //  7 bit   |     127  |     7     |  1 .. 16 fps
             //  6 bit   |      63  |     6     |  1 .. 16 fps
             //  5 bit   |      31  |     5     |  1 .. 16 fps
-
-            // targetFps | timeMsPerFrame | game fps  | drift
-            // ----------+----------------+-----------+---------------
-            //    16 fps |          63 ms |  15.9 fps | -0.8%
-            //    12 fps |          83 ms |  12.0 fps | +0.4%
-            //    10 fps |         100 ms |  10.0 fps |  0.0% (exact)
-            //     8 fps |         125 ms |   8.0 fps |  0.0% (exact)
-            //     6 fps |         167 ms |   6.0 fps | -0.2%
-            //     5 fps |         200 ms |   5.0 fps |  0.0% (exact)
-            //     4 fps |         250 ms |   4.0 fps |  0.0% (exact)
-            //     2 fps |         500 ms |   2.0 fps |  0.0% (exact)
-            //     1 fps |        1000 ms |   1.0 fps |  0.0% (exact)
 
             // =========================================================================================================
             // DEFINES - when computed you can use them as immediate values in the low level code
@@ -167,7 +154,7 @@
             // =========================================================================================================
 
             // I/O
-            let $timeTick = 0;         // external frame tick counter (increments once per frame)
+            let $tick = 0;             // external frame tick counter (increments once per frame)
             let $keypad = 0;
             let $display = [  // default 16 rows; resized when length !== SIZE_Y
                 0b00000000,   // row #0
@@ -205,7 +192,7 @@
             let key = 0;
             let keyDown = 0;
             let timerAutoDown = 0;
-            let timeTickSnapshot = 0;
+            let tickLast = 0;
 
             // =========================================================================================================
             // CONSTANTS - stored in data ROM
@@ -498,7 +485,7 @@
                 bDraw();
 
                 flagRunning = 1;
-                timeTickSnapshot = $timeTick;
+                tickLast = $tick;
             }
 
             function $loop() {                                                                            // type: ENTRY
@@ -508,11 +495,11 @@
 
                 processRandomizer();
 
-                if ($timeTick === timeTickSnapshot) {
+                if ($tick === tickLast) {
                     return;
                 }
 
-                timeTickSnapshot = $timeTick;
+                tickLast = $tick;
                 processKeypad();
                 processAutoDown();
                 processActions();
@@ -539,9 +526,8 @@
             return {
                 sizeX: DEFINE.SIZE_X,
                 sizeY: DEFINE.SIZE_Y,
-                timeMsPerFrame,
+                targetFps: config.targetFps,
                 wordMaxValue: DEFINE.WORD_MAX_VALUE,
-                timeMode: 'tick',
                 io: {
                     getKeypad: () => $keypad,
                     setKeypad: (value) => {
@@ -556,12 +542,12 @@
                     },
                 },
                 entry: {
-                    init: (timeTick) => {
-                        $timeTick = maskWord('timeTick', timeTick);
+                    init: (tick) => {
+                        $tick = maskWord('tick', tick);
                         $init();
                     },
-                    loop: (timeTick) => {
-                        $timeTick = maskWord('timeTick', timeTick);
+                    loop: (tick) => {
+                        $tick = maskWord('tick', tick);
                         $loop();
                     },
                 },
@@ -588,10 +574,9 @@
             inputKeys;
             program;
 
-            timeMode;
             maxDeltaMs;
             maxStepMs;
-            lastTime;
+            lastFrameTime;
             timeOffset;
 
             constructor(config) {
@@ -606,16 +591,9 @@
                 this.inputKeys = config.inputKeys;
                 this.program = config.program;
 
-                this.timeMode = config.timeMode ?? this.program.timeMode ?? 'ms';
-                if (this.timeMode !== 'ms' && this.timeMode !== 'tick') {
-                    throw new RangeError(`timeMode (${this.timeMode}) must be 'ms' or 'tick'`);
-                }
-
                 this.maxDeltaMs = 250;
-                this.maxStepMs = this.timeMode === 'tick'
-                    ? this.program.timeMsPerFrame
-                    : Math.max(1, this.program.wordMaxValue - this.program.timeMsPerFrame);
-                this.lastTime = null;
+                this.maxStepMs = Math.floor(1000 / this.program.targetFps);
+                this.lastFrameTime = null;
                 this.timeOffset = 0;
 
                 this.animationFrame = this.animationFrame.bind(this);
@@ -786,47 +764,44 @@
                 });
             }
 
-            timeConvert(time) {
-                const timeMs = Math.round(time);
-
-                return this.timeMode === 'tick'
-                    ? Math.floor(timeMs / this.program.timeMsPerFrame)
-                    : timeMs;
+            toTick(simTime) {
+                return Math.floor((simTime * this.program.targetFps) / 1000);
             }
 
-            callInit(time) {
-                this.program.entry.init(this.timeConvert(time));
+            callInit(simTime) {
+                this.program.entry.init(this.toTick(simTime));
             }
 
-            callLoop(time) {
-                this.program.entry.loop(this.timeConvert(time));
+            callLoop(simTime) {
+                this.program.entry.loop(this.toTick(simTime));
             }
 
-            step(time) {
-                if (this.lastTime === null) {
-                    this.lastTime = time;
-                    this.callInit(time);
-                    this.callLoop(time);
+            step(frameTime) {
+                if (this.lastFrameTime === null) {
+                    this.lastFrameTime = frameTime;
+                    const simTime = frameTime - this.timeOffset;
+                    this.callInit(simTime);
+                    this.callLoop(simTime);
                 } else {
-                    const prevTime = this.lastTime;
-                    const delta = time - prevTime;
+                    const prevFrameTime = this.lastFrameTime;
+                    const delta = frameTime - prevFrameTime;
 
                     if (delta <= 0) {
                         return;
                     }
 
-                    this.lastTime = time;
+                    this.lastFrameTime = frameTime;
 
                     if (delta > this.maxDeltaMs || document.visibilityState === 'hidden') {
                         this.timeOffset += delta;
                         return;
                     }
 
-                    const targetTime = time - this.timeOffset;
-                    let simTime = prevTime - this.timeOffset;
+                    const targetSimTime = frameTime - this.timeOffset;
+                    let simTime = prevFrameTime - this.timeOffset;
 
-                    while (simTime < targetTime) {
-                        simTime = Math.min(simTime + this.maxStepMs, targetTime);
+                    while (simTime < targetSimTime) {
+                        simTime = Math.min(simTime + this.maxStepMs, targetSimTime);
                         this.callLoop(simTime);
                     }
                 }
@@ -834,8 +809,8 @@
                 this.renderOutput();
             }
 
-            animationFrame(time) {
-                this.step(time);
+            animationFrame(frameTime) {
+                this.step(frameTime);
                 requestAnimationFrame(this.animationFrame);
             }
 
@@ -1166,7 +1141,7 @@
 
         document.addEventListener('DOMContentLoaded', async () => {
             const gameFpsElement = document.getElementById('fps-game');
-            const gameMsElement  = document.getElementById('ms-game');
+            const tickMsElement  = document.getElementById('ms-tick');
             const displayElement = document.getElementById('fps-display');
 
             const fpsOverride = 8;  // set to null to use monitor refresh rate
@@ -1185,7 +1160,7 @@
                     { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT  = 0b0100
                 ],
                 program: createBareBlocks({
-                    wordSize: 8,
+                    wordSize: 8,  // 5-bit covers the full 1..16 fps range (with sizeX: 5)
                     sizeX: 8,
                     sizeY: 16,
                     targetFps,
@@ -1195,14 +1170,14 @@
             simulationWrappers.forEach((wrapper) => wrapper.run());
 
             if (simulationWrappers.length > 0) {
-                const { timeMsPerFrame } = simulationWrappers[0].program;
+                const { targetFps } = simulationWrappers[0].program;
 
                 if (gameFpsElement) {
-                    gameFpsElement.textContent = (1000 / timeMsPerFrame).toFixed(1);
+                    gameFpsElement.textContent = targetFps;
                 }
 
-                if (gameMsElement) {
-                    gameMsElement.textContent = timeMsPerFrame;
+                if (tickMsElement) {
+                    tickMsElement.textContent = Number((1000 / targetFps).toFixed(1));
                 }
             }
 
@@ -1226,7 +1201,7 @@
             Use Arrows/WSAD (reload page for new game)
         </div>
         <div>
-            Game: <span id="fps-game">--</span> fps (<span id="ms-game">--</span> ms)
+            Game: <span id="fps-game">--</span> fps (<span id="ms-tick">--</span> ms tick)
             |
             Display: <span id="fps-display">--</span> fps
         </div>
