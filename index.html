@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+
+    <script>
+        'use strict';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const gameFpsElement = document.getElementById('fps-game');
+            const tickMsElement  = document.getElementById('ms-tick');
+            const displayElement = document.getElementById('fps-display');
+
+            const fpsOverride = null;  // set to null to use monitor refresh rate
+            const targetFps = fpsOverride ?? await detectStartupFps();
+            const ARROW = '\u25BC';
+
+            const simulationWrappers = [
+                'simulation-wrapper-1',
+                // 'simulation-wrapper-2',
+            ].map((containerId) => new SimulationWrapper({
+                containerId,
+                inputKeys: [
+                    { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  },  // KEY_LEFT     = 0b00010
+                    { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              },  // KEY_ROTATE   = 0b01000
+                    { codes: ['Space'             ], label: 'NEW', bit: 4              },  // KEY_NEW_GAME = 0b10000
+                    { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              },  // KEY_DOWN     = 0b00001
+                    { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT    = 0b00100
+                ],
+                program: createBareBlocks({
+                    wordSize: 10,  // 10-bit covers 1..1000 fps, 5-bit works for 1..31 fps
+                    sizeX: 8,
+                    sizeY: 16,
+                    targetFps,
+                }),
+            }));
+
+            simulationWrappers.forEach((wrapper) => wrapper.run());
+
+            if (simulationWrappers.length > 0) {
+                const { targetFps } = simulationWrappers[0].program;
+
+                if (gameFpsElement) {
+                    gameFpsElement.textContent = targetFps;
+                }
+
+                if (tickMsElement) {
+                    tickMsElement.textContent = Number((1000 / targetFps).toFixed(1));
+                }
+            }
+
+            if (displayElement) {
+                watchFps((fps) => {
+                    displayElement.textContent = fps;
+                });
+            }
+        });
+    </script>
+</head>
+
+<body>
+    <main class="simulations">
+        <div id="simulation-wrapper-1" class="fit-viewport"></div>
+        <!-- <div id="simulation-wrapper-2" class="fit-viewport"></div> -->
+    </main>
+
+    <footer>
+        <div>
+            Use Arrows/WSAD &amp; Space
+        </div>
+        <div>
+            Game: <span id="fps-game">--</span> fps (<span id="ms-tick">--</span> ms tick)
+            |
+            Display: <span id="fps-display">--</span> fps
+        </div>
+        <div>
+            <a href="https://github.com/robertrypula/bare-blocks" target="_blank" rel="noopener noreferrer">
+                https://github.com/robertrypula/bare-blocks
+            </a>
+        </div>
+    </footer>
+</body>
+</html>
