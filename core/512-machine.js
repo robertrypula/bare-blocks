@@ -61,6 +61,21 @@ romConst = [
 |   1   | 1 (c/r)  | 1 (ret)  |        1         | ret         (PC = pop())               |
 +-------+----------+----------+------------------+----------------------------------------+
 
+A_E
 
+[IF, GOTO, ____, 0x23, 0x00, D.WORD_MAX_VALUE]
+[IF, ____, CALL, 0x43, 0x23, ]
+
+
+
+        '+':  { op: 0x0, fn: () => (_.aluA + _.aluB)   & D.WORD_MAX_VALUE },  // 0000 |  9x
+        '-':  { op: 0x1, fn: () => (_.aluA - _.aluB)   & D.WORD_MAX_VALUE },  // 0001 | 12x
+        '&':  { op: 0x2, fn: () => (_.aluA & _.aluB)   & D.WORD_MAX_VALUE },  // 0010 |  9x
+        '|':  { op: 0x3, fn: () => (_.aluA | _.aluB)   & D.WORD_MAX_VALUE },  // 0011 |  1x
+        '~':  { op: 0x4, fn: () => (~_.aluA)           & D.WORD_MAX_VALUE },  // 0100 |  1x
+        '<<': { op: 0x5, fn: () => (_.aluA << _.aluB)  & D.WORD_MAX_VALUE },  // 0101 |  1x
+        '>>': { op: 0x6, fn: () => (_.aluA >>> _.aluB) & D.WORD_MAX_VALUE },  // 0110 |  1x
+        '==': { op: 0x8, fn: () => (_.aluA === _.aluB ? 1 : 0) },                  // 1000 |  4x
+        '<':  { op: 0x9, fn: () => (_.aluA < _.aluB   ? 1 : 0) },                  // 1001 |  3x
 
 </script>
