@@ -5,72 +5,47 @@
     <title>Bare Blocks Game for microcontrollers or homemade CPUs</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+    <link rel="stylesheet" href="ui/styles.css">
 
-    <script>
-        'use strict';
+    <script src="ui/fps.js"></script>
+    <script src="ui/simulation-wrapper.js"></script>
 
-        document.addEventListener('DOMContentLoaded', async () => {
-            const gameFpsElement = document.getElementById('fps-game');
-            const tickMsElement  = document.getElementById('ms-tick');
-            const displayElement = document.getElementById('fps-display');
-
-            const fpsOverride = null;  // set to null to use monitor refresh rate
-            const targetFps = fpsOverride ?? await detectStartupFps();
-            const ARROW = '\u25BC';
-
-            const simulationWrappers = [
-                'simulation-wrapper-1',
-                // 'simulation-wrapper-2',
-            ].map((containerId) => new SimulationWrapper({
-                containerId,
-                inputKeys: [
-                    { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  },  // KEY_LEFT     = 0b00010
-                    { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              },  // KEY_ROTATE   = 0b01000
-                    { codes: ['Space'             ], label: 'NEW', bit: 4              },  // KEY_NEW_GAME = 0b10000
-                    { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              },  // KEY_DOWN     = 0b00001
-                    { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 },  // KEY_RIGHT    = 0b00100
-                ],
-                program: createBareBlocks({
-                    wordSize: 10,  // 10-bit covers 1..1000 fps, 5-bit works for 1..31 fps
-                    sizeX: 8,
-                    sizeY: 16,
-                    targetFps,
-                }),
-            }));
-
-            simulationWrappers.forEach((wrapper) => wrapper.run());
-
-            if (simulationWrappers.length > 0) {
-                const { targetFps } = simulationWrappers[0].program;
-
-                if (gameFpsElement) {
-                    gameFpsElement.textContent = targetFps;
-                }
-
-                if (tickMsElement) {
-                    tickMsElement.textContent = Number((1000 / targetFps).toFixed(1));
-                }
-            }
-
-            if (displayElement) {
-                watchFps((fps) => {
-                    displayElement.textContent = fps;
-                });
-            }
-        });
-    </script>
+    <script src="core/256-high.js"></script>
+    <script src="core/256-low.js"></script>
+    <!-- <script src="core/256-machine.js"></script> -->
+    <script src="core/512-high.js"></script>
+    <script src="core/512-low.js"></script>
+    <!-- <script src="core/512-machine.js"></script> -->
 </head>
 
 <body>
-    <main class="simulations">
-        <div id="simulation-wrapper-1" class="fit-viewport"></div>
-        <!-- <div id="simulation-wrapper-2" class="fit-viewport"></div> -->
-    </main>
+    <form id="picker" class="picker">
+        <div class="picker-title">BARE BLOCKS</div>
+
+        <div class="picker-group">
+            <div class="picker-label">Edition</div>
+            <div class="picker-options">
+                <label><input type="radio" name="edition" value="256">256-word</label>
+                <label><input type="radio" name="edition" value="512" checked>512-word</label>
+            </div>
+        </div>
+
+        <div class="picker-group">
+            <div class="picker-label">Implementation</div>
+            <div class="picker-options">
+                <label><input type="checkbox" name="level" value="high" checked>high</label>
+                <label><input type="checkbox" name="level" value="low">low</label>
+                <label><input type="checkbox" name="level" value="machine">machine</label>
+            </div>
+        </div>
+
+        <button type="submit">START</button>
+    </form>
+
+    <main id="simulations" class="simulations"></main>
 
     <footer>
-        <div>
-            Use Arrows/WSAD &amp; Space
-        </div>
+        <div id="controls-hint"></div>
         <div>
             Game: <span id="fps-game">--</span> fps (<span id="ms-tick">--</span> ms tick)
             |
@@ -82,5 +57,92 @@
             </a>
         </div>
     </footer>
+
+    <script>
+        'use strict';
+
+        const ARROW = '\u25BC';
+        const KEY_LEFT   = { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  };  // 0b00010
+        const KEY_ROTATE = { codes: ['ArrowUp',    'KeyW'], label: 'R',   bit: 3              };  // 0b01000
+        const KEY_NEW    = { codes: ['Space'             ], label: 'NEW', bit: 4              };  // 0b10000
+        const KEY_DOWN   = { codes: ['ArrowDown',  'KeyS'], label: ARROW, bit: 0              };  // 0b00001
+        const KEY_RIGHT  = { codes: ['ArrowRight', 'KeyD'], label: ARROW, bit: 2, rotate: -90 };  // 0b00100
+
+        const EDITIONS = {
+            256: {
+                fpsOverride: 8,  // 1..16 fps
+                wordSize: 8,     // 5-bit covers 1..16 fps
+                controlsHint: 'Use Arrows/WSAD (reload page for new game)',
+                inputKeys: [KEY_LEFT, KEY_ROTATE, KEY_DOWN, KEY_RIGHT],
+                factories: {
+                    high:    globalThis.createBareBlocks256High,
+                    low:     globalThis.createBareBlocks256Low,
+                    machine: globalThis.createBareBlocks256Machine,
+                },
+            },
+            512: {
+                fpsOverride: null,  // set to null to use monitor refresh rate
+                wordSize: 10,       // 10-bit covers 1..1000 fps, 5-bit works for 1..31 fps
+                controlsHint: 'Use Arrows/WSAD & Space',
+                inputKeys: [KEY_LEFT, KEY_ROTATE, KEY_NEW, KEY_DOWN, KEY_RIGHT],
+                factories: {
+                    high:    globalThis.createBareBlocks512High,
+                    low:     globalThis.createBareBlocks512Low,
+                    machine: globalThis.createBareBlocks512Machine,
+                },
+            },
+        };
+
+        const picker = document.getElementById('picker');
+
+        picker.addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const formData = new FormData(picker);
+            const editionKey = formData.get('edition');
+            const levels = formData.getAll('level');
+
+            if (!levels.length) {
+                return;
+            }
+
+            picker.remove();
+
+            const edition = EDITIONS[editionKey];
+            const targetFps = edition.fpsOverride ?? await detectStartupFps();
+            const simulations = document.getElementById('simulations');
+
+            levels.forEach((level) => {
+                const name = editionKey + '-' + level;
+                const container = document.createElement('div');
+                const title = document.createElement('div');
+
+                container.id = 'simulation-' + name;
+                container.className = 'fit-viewport';
+                title.className = 'board-title';
+                title.textContent = name;
+
+                container.append(title);
+                simulations.append(container);
+
+                new SimulationWrapper({
+                    containerId: container.id,
+                    inputKeys: edition.inputKeys,
+                    program: edition.factories[level]({
+                        wordSize: edition.wordSize,
+                        sizeX: 8,
+                        sizeY: 16,
+                        targetFps,
+                    }),
+                }).run();
+            });
+
+            const displayElement = document.getElementById('fps-display');
+            document.getElementById('controls-hint').textContent = edition.controlsHint;
+            document.getElementById('fps-game').textContent = targetFps;
+            document.getElementById('ms-tick').textContent = Number((1000 / targetFps).toFixed(1));
+            watchFps((fps) => displayElement.textContent = fps);
+        });
+    </script>
 </body>
 </html>
