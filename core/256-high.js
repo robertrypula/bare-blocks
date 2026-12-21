@@ -47,7 +47,7 @@ function createBareBlocks256High(config = {}) {
     DEFINE.ROW_EMPTY               = 0;
 
     // block
-    DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixels) per shape
+    DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixel vectors) per shape
     DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
     DEFINE.B_RANDOM_SHAPE_INIT     = 0;
     DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
@@ -72,51 +72,6 @@ function createBareBlocks256High(config = {}) {
     Object.freeze(DEFINE);
 
     // console.log(DEFINE);
-
-    // =========================================================================================================
-    // VARIABLES
-    // =========================================================================================================
-
-    // I/O
-    let $tick = 0;
-    let $keypad = 0;
-    let $display = [  // default 16 rows (resized when length !== SIZE_Y)
-        0b00000000,   // row #0
-        0b00000000,   // row #1
-        0b00000000,   // row #2
-        0b00000000,   // row #3
-        0b00000000,   // row #4
-        0b00000000,   // row #5
-        0b00000000,   // row #6
-        0b00000000,   // row #7
-        0b00000000,   // row #8
-        0b00000000,   // row #9
-        0b00000000,   // row #10
-        0b00000000,   // row #11
-        0b00000000,   // row #12
-        0b00000000,   // row #13
-        0b00000000,   // row #14
-        0b00000000,   // row #15
-    ];
-
-    // scratch
-    let a = 0;
-    let i = 0;
-    let x = 0;
-    let y = 0;
-
-    // state
-    let flagRunning = 0;
-    let flagGrounded = 0;
-    let bX = 0;
-    let bY = 0;
-    let bR = 0;
-    let bS = 0;
-    let bRandomShape = 0;
-    let key = 0;
-    let keyDown = 0;
-    let timerAutoDown = 0;
-    let tickLast = 0;
 
     // =========================================================================================================
     // CONSTANTS
@@ -167,22 +122,67 @@ function createBareBlocks256High(config = {}) {
     ];
 
     // =========================================================================================================
+    // VARIABLES
+    // =========================================================================================================
+
+    // I/O
+    let tick = 0;
+    let keypad = 0;
+    let display = [  // default 16 rows (resized when length !== SIZE_Y)
+        0b00000000,  // row #0
+        0b00000000,  // row #1
+        0b00000000,  // row #2
+        0b00000000,  // row #3
+        0b00000000,  // row #4
+        0b00000000,  // row #5
+        0b00000000,  // row #6
+        0b00000000,  // row #7
+        0b00000000,  // row #8
+        0b00000000,  // row #9
+        0b00000000,  // row #10
+        0b00000000,  // row #11
+        0b00000000,  // row #12
+        0b00000000,  // row #13
+        0b00000000,  // row #14
+        0b00000000,  // row #15
+    ];
+
+    // scratch
+    let a = 0;
+    let i = 0;
+    let x = 0;
+    let y = 0;
+
+    // state
+    let flagRunning = 0;
+    let flagGrounded = 0;
+    let bX = 0;
+    let bY = 0;
+    let bR = 0;
+    let bS = 0;
+    let bRandomShape = 0;
+    let key = 0;
+    let keyDown = 0;
+    let timerAutoDown = 0;
+    let tickLast = 0;
+
+    // =========================================================================================================
     // CODE
     // =========================================================================================================
 
     function pixelSet() {                                                             // type: GOTO | called: 1x
-        $display[y] = a | $display[y];
+        display[y] = a | display[y];
     }
 
     function pixelClear() {                                                           // type: GOTO | called: 1x
         a = ~a;
-        $display[y] = a & $display[y];
+        display[y] = a & display[y];
     }
 
     function pixelRead() {                                                            // type: GOTO | called: 1x
         // no '< 0' check needed - unsigned wraparound in bPixelPrepare() maps negatives to high values
         if (x < DEFINE.SIZE_X && y < DEFINE.SIZE_Y) {
-            a = a & $display[y];
+            a = a & display[y];
         } else {
             a = 1;
         }
@@ -191,7 +191,7 @@ function createBareBlocks256High(config = {}) {
     function displayClearTop() {                                                  // type: CALL/RET | called: 2x
         while (y) {
             y--;
-            $display[y] = DEFINE.ROW_EMPTY;
+            display[y] = DEFINE.ROW_EMPTY;
         }
     }
 
@@ -201,11 +201,11 @@ function createBareBlocks256High(config = {}) {
 
         while (i) {
             i--;
-            a = $display[i];
+            a = display[i];
 
             if (a < DEFINE.ROW_FULL) {
                 y--;
-                $display[y] = a;
+                display[y] = a;
             }
         }
 
@@ -299,7 +299,7 @@ function createBareBlocks256High(config = {}) {
         bIsColliding();
 
         if (a) {
-            bR = (bR + 3) & 0x3;
+            bR = (bR - 1) & 0x3;
         }
     }
 
@@ -323,18 +323,18 @@ function createBareBlocks256High(config = {}) {
     }
 
     function processKeypad() {                                                        // type: GOTO | called: 1x
-        keyDown = $keypad & DEFINE.KEY_DOWN;
+        keyDown = keypad & DEFINE.KEY_DOWN;
         key = 0;
 
-        if ($keypad & DEFINE.KEY_LEFT) {
+        if (keypad & DEFINE.KEY_LEFT) {
             key = DEFINE.KEY_LEFT;
         }
 
-        if ($keypad & DEFINE.KEY_RIGHT) {
+        if (keypad & DEFINE.KEY_RIGHT) {
             key = DEFINE.KEY_RIGHT;
         }
 
-        if ($keypad & DEFINE.KEY_ROTATE) {
+        if (keypad & DEFINE.KEY_ROTATE) {
             key = DEFINE.KEY_ROTATE;  // MSB wins: ROTATE > RIGHT > LEFT
         }
     }
@@ -401,20 +401,20 @@ function createBareBlocks256High(config = {}) {
         }
     }
 
-    function $init() {                                                                            // type: ENTRY
+    function init() {                                                                             // type: ENTRY
         bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
         displayClear();
         bNew();
         bDraw();
 
         flagRunning = 1;
-        tickLast = $tick;
+        tickLast = tick;
     }
 
-    function $loop() {                                                                            // type: ENTRY
+    function loop() {                                                                             // type: ENTRY
         processRandomizer();
 
-        while (!($tick === tickLast)) {
+        while (!(tick === tickLast)) {
             if (!flagRunning) {
                 return;
             }
@@ -432,9 +432,9 @@ function createBareBlocks256High(config = {}) {
     // JS ADAPTER
     // =========================================================================================================
 
-    if ($display.length !== DEFINE.SIZE_Y) {
-        $display.length = DEFINE.SIZE_Y;
-        $display.fill(DEFINE.ROW_EMPTY);
+    if (display.length !== DEFINE.SIZE_Y) {
+        display.length = DEFINE.SIZE_Y;
+        display.fill(DEFINE.ROW_EMPTY);
     }
 
     const maskWord = (name, value) => {
@@ -451,26 +451,26 @@ function createBareBlocks256High(config = {}) {
         targetFps: config.targetFps,
         wordMaxValue: DEFINE.WORD_MAX_VALUE,
         io: {
-            getKeypad: () => $keypad,
+            getKeypad: () => keypad,
             setKeypad: (value) => {
-                $keypad = maskWord('keypad', value);
+                keypad = maskWord('keypad', value);
             },
             getDisplay: (row) => {
                 if (!Number.isInteger(row) || row < 0 || row >= DEFINE.SIZE_Y) {
                     throw new RangeError(`row (${row}) must be an integer between 0 and ${DEFINE.SIZE_Y - 1}`);
                 }
 
-                return $display[row];
+                return display[row];
             },
         },
         entry: {
-            init: (tick) => {
-                $tick = maskWord('tick', tick);
-                $init();
+            init: (value) => {
+                tick = maskWord('tick', value);
+                init();
             },
-            loop: (tick) => {
-                $tick = maskWord('tick', tick);
-                $loop();
+            loop: (value) => {
+                tick = maskWord('tick', value);
+                loop();
             },
         },
     };
