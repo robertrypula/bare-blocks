@@ -204,3 +204,18 @@
 //
 // https://github.com/robertrypula/bare-blocks
 // (c) Robert Rypuła 2022 - 2026
+
+
+
+
+
+
+
+    // wordSize | max uint | max sizeX | targetFps range
+    // ---------+----------+-----------+-----------------
+    // 10 bit+  |    1023+ |    10+    |  1 .. 16 fps
+    //  9 bit   |     511  |     9     |  1 .. 16 fps
+    //  8 bit   |     255  |     8     |  1 .. 16 fps
+    //  7 bit   |     127  |     7     |  1 .. 16 fps
+    //  6 bit   |      63  |     6     |  1 .. 16 fps
+    //  5 bit   |      31  |     5     |  1 .. 16 fps

@@ -1,3 +1,18 @@
+// =============================================================================================================
+//
+//                ____      _     ____   _____    ____   _       ___    ____  _  __  ____
+//               | __ )    / \   |  _ \ | ____|  | __ ) | |     / _ \  / ___|| |/ / / ___|
+//               |  _ \   / _ \  | |_) ||  _|    |  _ \ | |    | | | || |    | ' /  \___ \
+//               | |_) | / ___ \ |  _ < | |___   | |_) || |___ | |_| || |___ | . \   ___) |
+//               |____/ /_/   \_\|_| \_\|_____|  |____/ |_____| \___/  \____||_|\_\ |____/
+//
+//                                       Bare Blocks Game (256-low)
+//
+//                              https://github.com/robertrypula/bare-blocks
+//                                     (c) Robert Rypuła 2022 - 2026
+//
+// =============================================================================================================
+
 'use strict';
 
 function createBareBlocks256Low(config = {}) {
@@ -20,14 +35,6 @@ function createBareBlocks256Low(config = {}) {
 
     const msToFrames = (ms) => Math.max(1, Math.round((ms * config.targetFps) / 1000));
 
-    // wordSize | max uint | max sizeX | targetFps range
-    // ---------+----------+-----------+-----------------
-    // 10 bit+  |    1023+ |    10+    |  1 .. 16 fps
-    //  9 bit   |     511  |     9     |  1 .. 16 fps
-    //  8 bit   |     255  |     8     |  1 .. 16 fps
-    //  7 bit   |     127  |     7     |  1 .. 16 fps
-    //  6 bit   |      63  |     6     |  1 .. 16 fps
-    //  5 bit   |      31  |     5     |  1 .. 16 fps
 
     // =========================================================================================================
     // DEFINES
@@ -142,7 +149,24 @@ function createBareBlocks256Low(config = {}) {
 
     const randomWord = () => Math.floor(Math.random() * (DEFINE.WORD_MAX_VALUE + 1));
 
-    const DISPLAY = Array.from({ length: DEFINE.SIZE_Y }, randomWord);
+    const DISPLAY = [  // default 16 rows (resized when length !== SIZE_Y)
+        0b00000000,    // row #0
+        0b00000000,    // row #1
+        0b00000000,    // row #2
+        0b00000000,    // row #3
+        0b00000000,    // row #4
+        0b00000000,    // row #5
+        0b00000000,    // row #6
+        0b00000000,    // row #7
+        0b00000000,    // row #8
+        0b00000000,    // row #9
+        0b00000000,    // row #10
+        0b00000000,    // row #11
+        0b00000000,    // row #12
+        0b00000000,    // row #13
+        0b00000000,    // row #14
+        0b00000000,    // row #15
+    ];
 
     const alloc = (name, init = randomWord(), set) => {
         const addr = _.length;
@@ -561,6 +585,11 @@ function createBareBlocks256Low(config = {}) {
     // =========================================================================================================
     // JS ADAPTER
     // =========================================================================================================
+
+    DISPLAY.length = DEFINE.SIZE_Y;
+    for (let row = 0; row < DEFINE.SIZE_Y; row++) {
+        DISPLAY[row] = randomWord();
+    }
 
     const maskWord = (name, value) => {
         if (!Number.isInteger(value)) {
