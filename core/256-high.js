@@ -29,7 +29,7 @@ function createBareBlocks256High(config = {}) {
     };
 
     initInt('wordSize',  30, 5, 30);
-    initInt('targetFps',  8, 1, 16);
+    initInt('targetFps', 60, 1, 1000);
     initInt('sizeX',     Math.min(8, config.wordSize), 5, config.wordSize);
     initInt('sizeY',     16, 6, 28);
 
@@ -42,32 +42,34 @@ function createBareBlocks256High(config = {}) {
     const DEFINE = {};
 
     // word
-    DEFINE.WORD_SIZE               = config.wordSize;
-    DEFINE.WORD_MAX_VALUE          = (1 << DEFINE.WORD_SIZE) - 1;
+    DEFINE.WORD_SIZE           = config.wordSize;
+    DEFINE.WORD_MAX_VALUE      = (1 << DEFINE.WORD_SIZE) - 1;
 
     // display
-    DEFINE.SIZE_X                  = config.sizeX;
-    DEFINE.SIZE_Y                  = config.sizeY;
-    DEFINE.SIZE_X_M1               = DEFINE.SIZE_X - 1;
-    DEFINE.ROW_FULL                = (1 << DEFINE.SIZE_X) - 1;
-    DEFINE.ROW_EMPTY               = 0;
+    DEFINE.SIZE_X              = config.sizeX;
+    DEFINE.SIZE_Y              = config.sizeY;
+    DEFINE.SIZE_X_M1           = DEFINE.SIZE_X - 1;
+    DEFINE.ROW_FULL            = (1 << DEFINE.SIZE_X) - 1;
+    DEFINE.ROW_EMPTY           = 0;
 
     // block
-    DEFINE.B_SHAPES_STRIDE         = 4;  // 4 ROM rows (pixel vectors) per shape
-    DEFINE.B_SHAPES_SCALED         = 7 * DEFINE.B_SHAPES_STRIDE;
-    DEFINE.B_RANDOM_SHAPE_INIT     = 0;
-    DEFINE.B_NEW_X                 = Math.floor((DEFINE.SIZE_X - 4) / 2);
-    DEFINE.B_NEW_Y                 = 0;
-    DEFINE.B_NEW_R                 = 0;
+    DEFINE.B_SHAPES_STRIDE     = 4;  // 4 ROM rows (pixel vectors) per shape
+    DEFINE.B_SHAPES_SCALED     = 7 * DEFINE.B_SHAPES_STRIDE;
+    DEFINE.B_RANDOM_SHAPE_INIT = 0;
+    DEFINE.B_NEW_X             = Math.floor((DEFINE.SIZE_X - 4) / 2);
+    DEFINE.B_NEW_Y             = 0;
+    DEFINE.B_NEW_R             = 0;
 
     // keypad
-    DEFINE.KEY_DOWN                = 0b0001;
-    DEFINE.KEY_LEFT                = 0b0010;
-    DEFINE.KEY_RIGHT               = 0b0100;
-    DEFINE.KEY_ROTATE              = 0b1000;
+    DEFINE.KEY_DOWN            = 0b0001;
+    DEFINE.KEY_LEFT            = 0b0010;
+    DEFINE.KEY_RIGHT           = 0b0100;
+    DEFINE.KEY_ROTATE          = 0b1000;
 
-    // timing                                          fps examples: 16 12 10  8  6  5  4  2  1
-    DEFINE.AUTO_DOWN_DELAY         = msToFrames(500);  // frames:     8  6  5  4  3  3  2  1  1
+    // timing                                     fps examples: 100 60 50 40 25 20 10  8  5  4  2  1
+    DEFINE.REPEAT_DELAY        = msToFrames(160);    // frames:  16 10  8  6  4  3  2  1  1  1  1  1
+    DEFINE.REPEAT_RATE         = msToFrames(48);     // frames:   5  3  2  2  1  1  1  1  1  1  1  1
+    DEFINE.AUTO_DOWN_DELAY     = msToFrames(1000);   // frames: 100 60 50 40 25 20 10  8  5  4  2  1
 
     for (const [name, value] of Object.entries(DEFINE)) {
         if (!Number.isInteger(value) || value < 0 || value > DEFINE.WORD_MAX_VALUE) {
@@ -166,7 +168,9 @@ function createBareBlocks256High(config = {}) {
     let bS;
     let bRandomShape;
     let key;
+    let keyRaw;
     let keyDown;
+    let timerKey;
     let timerAutoDown;
     let tickLast;
     let flagRunning;
@@ -209,7 +213,7 @@ function createBareBlocks256High(config = {}) {
             i--;
             a = display[i];
 
-            if (a < DEFINE.ROW_FULL) {
+            if (!(a === DEFINE.ROW_FULL)) {
                 y--;
                 display[y] = a;
             }
@@ -272,8 +276,8 @@ function createBareBlocks256High(config = {}) {
         bY = DEFINE.B_NEW_Y;
         bR = DEFINE.B_NEW_R;
         bS = bRandomShape;
-        flagGrounded = 0;
         timerAutoDown = DEFINE.AUTO_DOWN_DELAY;
+        flagGrounded = 0;
     }
 
     function updateLockDelay() {                                                      // type: GOTO | called: 1x
@@ -315,11 +319,9 @@ function createBareBlocks256High(config = {}) {
 
         if (a) {
             bY--;
-
             if (flagGrounded) {
                 return;
             }
-
             flagGrounded = 1;
         } else {
             flagGrounded = 0;
@@ -330,18 +332,33 @@ function createBareBlocks256High(config = {}) {
 
     function processKeypad() {                                                        // type: GOTO | called: 1x
         keyDown = keypad & DEFINE.KEY_DOWN;
-        key = 0;
+        a = keyRaw;
+        keyRaw = 0;
 
         if (keypad & DEFINE.KEY_LEFT) {
-            key = DEFINE.KEY_LEFT;
+            keyRaw = DEFINE.KEY_LEFT;
         }
-
         if (keypad & DEFINE.KEY_RIGHT) {
-            key = DEFINE.KEY_RIGHT;
+            keyRaw = DEFINE.KEY_RIGHT;
+        }
+        if (keypad & DEFINE.KEY_ROTATE) {
+            keyRaw = DEFINE.KEY_ROTATE;  // MSB wins: ROTATE > RIGHT > LEFT
         }
 
-        if (keypad & DEFINE.KEY_ROTATE) {
-            key = DEFINE.KEY_ROTATE;  // MSB wins: ROTATE > RIGHT > LEFT
+        if (a === keyRaw) {  // a is previous keyRaw
+            key = 0;
+
+            if (keyRaw && timerKey === 0) {
+                key = keyRaw;
+                timerKey = DEFINE.REPEAT_RATE;
+            }
+        } else {
+            key = keyRaw;
+            timerKey = DEFINE.REPEAT_DELAY;
+        }
+
+        if (timerKey) {
+            timerKey--;
         }
     }
 
@@ -409,6 +426,8 @@ function createBareBlocks256High(config = {}) {
 
     function init() {                                                                             // type: ENTRY
         bRandomShape = DEFINE.B_RANDOM_SHAPE_INIT;
+        keyRaw = 0;
+        timerKey = 0;
         displayClear();
         bNew();
         bDraw();
@@ -422,7 +441,7 @@ function createBareBlocks256High(config = {}) {
 
         while (!(tick === tickLast)) {
             if (!flagRunning) {
-                return;
+                break;
             }
 
             processKeypad();

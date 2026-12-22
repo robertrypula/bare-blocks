@@ -411,26 +411,6 @@ function createBareBlocks512High(config = {}) {
         }
     }
 
-    function updateKeyRaw() {                                                         // type: GOTO | called: 1x
-        keyRaw = 0;
-
-        if (keypad & DEFINE.KEY_LEFT) {
-            keyRaw = DEFINE.KEY_LEFT;
-        }
-
-        if (keypad & DEFINE.KEY_RIGHT) {
-            keyRaw = DEFINE.KEY_RIGHT;
-        }
-
-        if (keypad & DEFINE.KEY_ROTATE) {
-            keyRaw = DEFINE.KEY_ROTATE;
-        }
-
-        if (keypad & DEFINE.KEY_NEW_GAME) {
-            keyRaw = DEFINE.KEY_NEW_GAME;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
-        }
-    }
-
     function updateTimerKey() {                                                   // type: CALL/RET | called: 2x
         timerKey = DEFINE.REPEAT_DEFAULT;
 
@@ -441,7 +421,20 @@ function createBareBlocks512High(config = {}) {
 
     function processKeypad() {                                                        // type: GOTO | called: 1x
         a = keyRaw;
-        updateKeyRaw();
+        keyRaw = 0;
+
+        if (keypad & DEFINE.KEY_LEFT) {
+            keyRaw = DEFINE.KEY_LEFT;
+        }
+        if (keypad & DEFINE.KEY_RIGHT) {
+            keyRaw = DEFINE.KEY_RIGHT;
+        }
+        if (keypad & DEFINE.KEY_ROTATE) {
+            keyRaw = DEFINE.KEY_ROTATE;
+        }
+        if (keypad & DEFINE.KEY_NEW_GAME) {
+            keyRaw = DEFINE.KEY_NEW_GAME;  // MSB wins: NEW_GAME > ROTATE > RIGHT > LEFT
+        }
 
         if (a === keyRaw) {  // a is previous keyRaw
             key = 0;
@@ -490,13 +483,15 @@ function createBareBlocks512High(config = {}) {
 
         if (keyDown) {
             timerAutoDown = autoDownDelay;
-        } else if (timerAutoDown === 0) {
-            keyDown = 1;
-            timerAutoDown = autoDownDelay;
-        }
+        } else {
+            if (timerAutoDown) {
+                timerAutoDown--;
+            }
 
-        if (timerAutoDown) {
-            timerAutoDown--;
+            if (timerAutoDown === 0) {
+                keyDown = 1;
+                timerAutoDown = autoDownDelay;
+            }
         }
     }
 
