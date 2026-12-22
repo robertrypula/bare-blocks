@@ -81,6 +81,37 @@ romConst = [
 
 alu['<<']
 
+    const IF = 1;
+    const GOTO = 0;
+    const CR = 1
+    const JZ  = 1
+    const JNZ  = 0;
+    const __ = 0;
+    const __________________ = 0;
+
+
+
+    _.y = _.imm = DEFINE.SIZE_Y;                                // #036 |       x0E = x04 = 0x10
+    ['    ', __, ____, ____,   y, imm, DEFINE.SIZE_Y]
+
+    if (!_.alu['==']) {                                         // #044 |       if (x00['==']) goto c2
+    ['    ', IF, GOTO, JZ, alu['=='], alu, 'c2']
+
+    if (!_.flagGrounded) return;                                // #217 | pLck: if (!x1C) goto o3
+    ['pLck', IF, CR  , RET,  ___, flagGrounded, __________________]
+
+    processLock();                                              // #250 | r4:   if (x00['TRUE']) goto pLck
+    ['    ', IF, GOTO  , JNZ,  alu['TRUE'], alu, 'pLck']
+
+    // empty line                                               // #000 |       nop
+    ['    ', __, ____  , ____,  __, __, __________________]
+
+
+    _.aluB = _.ram;                                             // #011 |       x02 = x09
+    ['    ', __, ____  , ____,  aluB, ram, __________________]
+
+
+
 [
 ['', IF, GOTO, ____, 0x23, 0x00, D.WORD_MAX_VALUE]
 [IF, ____, CALL, 0x00, 0x00, ]

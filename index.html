@@ -12,7 +12,7 @@
 
     <script src="core/256-high.js"></script>
     <script src="core/256-low.js"></script>
-    <!-- <script src="core/256-machine.js"></script> -->
+    <script src="core/256-machine.js"></script>
     <script src="core/512-high.js"></script>
     <script src="core/512-low.js"></script>
     <!-- <script src="core/512-machine.js"></script> -->
@@ -25,7 +25,7 @@
         <div class="picker-group">
             <div class="picker-label">Edition</div>
             <div class="picker-options">
-                <label><input type="checkbox" name="edition" value="256" checked>256-word</label>
+                <label><input type="checkbox" name="edition" value="256">256-word</label>
                 <label><input type="checkbox" name="edition" value="512" checked>512-word</label>
             </div>
         </div>
@@ -34,7 +34,7 @@
             <div class="picker-label">Implementation</div>
             <div class="picker-options">
                 <label><input type="checkbox" name="level" value="high" checked>high</label>
-                <label><input type="checkbox" name="level" value="low" checked>low</label>
+                <label><input type="checkbox" name="level" value="low">low</label>
                 <label><input type="checkbox" name="level" value="machine">machine</label>
             </div>
         </div>
@@ -61,8 +61,8 @@
     <script>
         'use strict';
 
-        const FPS_OVERRIDE = 16;  // set to null to use monitor refresh rate
-        const WORD_SIZE = 5;       // 10-bit covers 1..1000 fps, 5-bit works for 1..31 fps
+        const FPS_OVERRIDE = null;  // set to null to use monitor refresh rate
+        const WORD_SIZE = 10;       // 10-bit covers 1..1000 fps, 5-bit works for 1..31 fps
 
         const ARROW = '\u25BC';
         const KEY_LEFT   = { codes: ['ArrowLeft',  'KeyA'], label: ARROW, bit: 1, rotate: 90  };  // 0b00010
@@ -141,8 +141,8 @@
                     inputKeys: edition.inputKeys,
                     program: factory({
                         wordSize: WORD_SIZE,
-                        sizeX: 5,
-                        sizeY: 10,
+                        sizeX: 8,
+                        sizeY: 16,
                         targetFps,
                     }),
                 }).run();
