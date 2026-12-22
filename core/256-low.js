@@ -34,6 +34,7 @@ function createBareBlocks256Low(config = {}) {
     initInt('sizeY',     16, 6, 28);
 
     const msToFrames = (ms) => Math.max(1, Math.round((ms * config.targetFps) / 1000));
+    const randomWord = () => Math.floor(Math.random() * (1 << config.wordSize));
 
     // =========================================================================================================
     // DEFINES
@@ -147,8 +148,6 @@ function createBareBlocks256Low(config = {}) {
         '<':    { op: 0x9, fn: () => (_.aluA < _.aluB   ? 1 : 0) },                  // 1001 |  3x
     });
 
-    const randomWord = () => Math.floor(Math.random() * (DEFINE.WORD_MAX_VALUE + 1));
-
     const DISPLAY = [  // default 16 rows (resized when length !== SIZE_Y)
         0b00000000,    // row #0
         0b00000000,    // row #1
@@ -182,21 +181,21 @@ function createBareBlocks256Low(config = {}) {
         );
     };
 
-    // CPU registers & combinational ports
+    // core
     alloc('alu', new Proxy({}, { get: (t, k) => ALU[k].fn() }));               // x00 | 00000 | 113x
     alloc('aluA');                                                             // x01 | 00001 |  41x
     alloc('aluB');                                                             // x02 | 00010 |  40x
     alloc('_emptyA');                                                          // x03 | 00011
     alloc('imm');                                                              // x04 | 00100 |  59x
+
+    // I/O
     alloc('romRow');                                                           // x05 | 00101 |   1x
     alloc('romCol');                                                           // x06 | 00110 |   1x
     alloc('rom', () => B_SHAPES[_.romRow][_.romCol]);                          // x07 | 00111 |   1x
     alloc('ramRow');                                                           // x08 | 01000 |   6x
     alloc('ram', () => DISPLAY[_.ramRow], (v) => { DISPLAY[_.ramRow] = v; });  // x09 | 01001 |   8x
-
-    // I/O
-    alloc('tick');                                                             // x0A | 01010 |   2x
-    alloc('keypad', 0);                                                        // x0B | 01011 |   4x
+    alloc('keypad', 0);                                                        // x0A | 01010 |   4x
+    alloc('tick');                                                             // x0B | 01011 |   2x
     alloc('_emptyB');                                                          // x0C | 01100
     alloc('_emptyC');                                                          // x0D | 01101
     alloc('_emptyD');                                                          // x0E | 01110
@@ -459,21 +458,21 @@ function createBareBlocks256Low(config = {}) {
 
     // type: GOTO | called: 1x
     function processKeypad() {
-        _.aluA = _.keypad;                                          // #168 | pKpd: x01 = x0B
+        _.aluA = _.keypad;                                          // #168 | pKpd: x01 = x0A
         _.aluB = _.imm = DEFINE.KEY_DOWN;                           // #169 |       x02 = x04 = 0x01
         _.keyDown = _.alu['&'];                                     // #170 |       x1A = x00['&']
         _.key = _.imm = 0;                                          // #171 |       x19 = x04 = 0x00
-        _.aluA = _.keypad;                                          // #172 |       x01 = x0B
+        _.aluA = _.keypad;                                          // #172 |       x01 = x0A
         _.aluB = _.imm = DEFINE.KEY_LEFT;                           // #173 |       x02 = x04 = 0x02
         if (_.alu['&']) {                                           // #174 |       if (!x00['&']) goto l1
             _.key = _.imm = DEFINE.KEY_LEFT;                        // #175 |       x19 = x04 = 0x02
         }                                                           //      |
-        _.aluA = _.keypad;                                          // #176 | l1:   x01 = x0B
+        _.aluA = _.keypad;                                          // #176 | l1:   x01 = x0A
         _.aluB = _.imm = DEFINE.KEY_RIGHT;                          // #177 |       x02 = x04 = 0x04
         if (_.alu['&']) {                                           // #178 |       if (!x00['&']) goto l2
             _.key = _.imm = DEFINE.KEY_RIGHT;                       // #179 |       x19 = x04 = 0x04
         }                                                           //      |
-        _.aluA = _.keypad;                                          // #180 | l2:   x01 = x0B
+        _.aluA = _.keypad;                                          // #180 | l2:   x01 = x0A
         _.aluB = _.imm = DEFINE.KEY_ROTATE;                         // #181 |       x02 = x04 = 0x08
         if (_.alu['&']) {                                           // #182 |       if (!x00['&']) goto l3
             _.key = _.imm = DEFINE.KEY_ROTATE;                      // #183 |       x19 = x04 = 0x08
@@ -559,14 +558,14 @@ function createBareBlocks256Low(config = {}) {
         bNew();                                                     // #236 | q1:   if (!x00['ZERO']) call bNew
         bDraw();                                                    // #237 |       if (!x00['ZERO']) call bDrw
         _.flagRunning = _.imm = 1;                                  // #238 |       x1D = x04 = 0x01
-        _.tickLast = _.tick;                                        // #239 |       x1C = x0A
+        _.tickLast = _.tick;                                        // #239 |       x1C = x0B
     }                                                               // #240 |       if (!x00['ZERO']) goto loop
 
     // type: ENTRY
     function loop() {
         processRandomizer();                                        // #241 | loop: if (!x00['ZERO']) goto pRnd
         while (true) {                                              //      |
-            _.aluA = _.tick;                                        // #242 | r1:   x01 = x0A
+            _.aluA = _.tick;                                        // #242 | r1:   x01 = x0B
             _.aluB = _.tickLast;                                    // #243 |       x02 = x1C
             if (_.alu['==']) {                                      // #244 |       if (!x00['==']) goto r2
                 break;                                              // #245 |       if (!x00['ZERO']) goto r7

@@ -1,3 +1,18 @@
+// =============================================================================================================
+//
+//                  ____      _     ____   _____    ____   _       ___    ____  _  __  ____
+//                 | __ )    / \   |  _ \ | ____|  | __ ) | |     / _ \  / ___|| |/ / / ___|
+//                 |  _ \   / _ \  | |_) ||  _|    |  _ \ | |    | | | || |    | ' /  \___ \
+//                 | |_) | / ___ \ |  _ < | |___   | |_) || |___ | |_| || |___ | . \   ___) |
+//                 |____/ /_/   \_\|_| \_\|_____|  |____/ |_____| \___/  \____||_|\_\ |____/
+//
+//                                        Bare Blocks Game (256-high)
+//
+//                                https://github.com/robertrypula/bare-blocks
+//                                       (c) Robert Rypuła 2022 - 2026
+//
+// =============================================================================================================
+
 'use strict';
 
 function createBareBlocks256High(config = {}) {
@@ -19,15 +34,6 @@ function createBareBlocks256High(config = {}) {
     initInt('sizeY',     16, 6, 28);
 
     const msToFrames = (ms) => Math.max(1, Math.round((ms * config.targetFps) / 1000));
-
-    // wordSize | max uint | max sizeX | targetFps range
-    // ---------+----------+-----------+-----------------
-    // 10 bit+  |    1023+ |    10+    |  1 .. 16 fps
-    //  9 bit   |     511  |     9     |  1 .. 16 fps
-    //  8 bit   |     255  |     8     |  1 .. 16 fps
-    //  7 bit   |     127  |     7     |  1 .. 16 fps
-    //  6 bit   |      63  |     6     |  1 .. 16 fps
-    //  5 bit   |      31  |     5     |  1 .. 16 fps
 
     // =========================================================================================================
     // DEFINES
@@ -126,45 +132,45 @@ function createBareBlocks256High(config = {}) {
     // =========================================================================================================
 
     // I/O
-    let tick = 0;
-    let keypad = 0;
-    let display = [  // default 16 rows (resized when length !== SIZE_Y)
-        0b00000000,  // row #0
-        0b00000000,  // row #1
-        0b00000000,  // row #2
-        0b00000000,  // row #3
-        0b00000000,  // row #4
-        0b00000000,  // row #5
-        0b00000000,  // row #6
-        0b00000000,  // row #7
-        0b00000000,  // row #8
-        0b00000000,  // row #9
-        0b00000000,  // row #10
-        0b00000000,  // row #11
-        0b00000000,  // row #12
-        0b00000000,  // row #13
-        0b00000000,  // row #14
-        0b00000000,  // row #15
+    const display = [  // default 16 rows (resized when length !== SIZE_Y)
+        0b00000000,    // row #0
+        0b00000000,    // row #1
+        0b00000000,    // row #2
+        0b00000000,    // row #3
+        0b00000000,    // row #4
+        0b00000000,    // row #5
+        0b00000000,    // row #6
+        0b00000000,    // row #7
+        0b00000000,    // row #8
+        0b00000000,    // row #9
+        0b00000000,    // row #10
+        0b00000000,    // row #11
+        0b00000000,    // row #12
+        0b00000000,    // row #13
+        0b00000000,    // row #14
+        0b00000000,    // row #15
     ];
+    let tick;
+    let keypad = 0;
 
     // scratch
-    let a = 0;
-    let i = 0;
-    let x = 0;
-    let y = 0;
+    let a;
+    let i;
+    let y;
+    let x;
 
     // state
-    let flagRunning = 0;
-    let flagGrounded = 0;
-    let bX = 0;
-    let bY = 0;
-    let bR = 0;
-    let bS = 0;
-    let bRandomShape = 0;
-    let key = 0;
-    let keyDown = 0;
-    let timerAutoDown = 0;
-    let tickLast = 0;
+    let bX;
+    let bY;
+    let bR;
+    let bS;
+    let bRandomShape;
+    let key;
+    let keyDown;
+    let timerAutoDown;
+    let tickLast;
+    let flagRunning;
+    let flagGrounded;
 
     // =========================================================================================================
     // CODE
