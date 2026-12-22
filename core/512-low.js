@@ -150,7 +150,7 @@ function createBareBlocks512Low(config = {}) {
     const ADDRESS = {};  // CPU address map (name -> index in _)
 
     const ALU = Object.freeze({
-        'TRUE': { op: 0x0, fn: () => 1 },                                            // 0000 | 82x
+        'TRUE': { op: 0x0, fn: () => 1 },                                            // 0000 | 80x
         '+':    { op: 0x1, fn: () => (_.aluA + _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0001 | 14x
         '-':    { op: 0x2, fn: () => (_.aluA - _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0010 | 22x
         '|':    { op: 0x3, fn: () => (_.aluA | _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0011 |  1x
@@ -196,7 +196,7 @@ function createBareBlocks512Low(config = {}) {
     };
 
     // core
-    alloc('alu', new Proxy({}, { get: (t, k) => ALU[k].fn() }));               // x00 | 000000 | 149x
+    alloc('alu', new Proxy({}, { get: (t, k) => ALU[k].fn() }));               // x00 | 000000 | 147x
     alloc('aluA');                                                             // x01 | 000001 |  67x
     alloc('aluB');                                                             // x02 | 000010 |  66x
     alloc('_empty03');                                                         // x03 | 000011
@@ -361,7 +361,7 @@ function createBareBlocks512Low(config = {}) {
             }                                                       //      |
         } while (_.i);                                              // #059 | d2:   if (x11) goto d1
         displayClearTop();                                          // #060 |       if (x00['TRUE']) call dCTp
-    }                                                               // #061 |       if (x00['TRUE']) goto u1
+    }                                                               // #061 |       if (x00['TRUE']) goto t1
 
     // type: GOTO | called: 1x
     function displayClear() {
@@ -418,7 +418,7 @@ function createBareBlocks512Low(config = {}) {
             bPixelPrepare();                                        // #101 |       if (x00['TRUE']) call bPxP
             pixelClear();                                           // #102 |       if (x00['TRUE']) goto pxCl
         } while (_.i);                                              // #103 | f2:   if (x11) goto f1
-    }                                                               // #104 |       if (x00['TRUE']) goto t3
+    }                                                               // #104 |       if (x00['TRUE']) goto s3
 
     // type: CALL/RET | called: 10x
     function bIsColliding() {
@@ -516,7 +516,7 @@ function createBareBlocks512Low(config = {}) {
                 _.lockMoves = _.alu['-'];                           // #181 |       x2E = x00['-']
             }                                                       //      |
         }                                                           //      |
-    }                                                               // #182 | i1:   if (x00['TRUE']) goto t5
+    }                                                               // #182 | i1:   if (x00['TRUE']) goto s5
 
     // type: CALL/RET | called: 2x
     function actionNewGame() {
@@ -539,7 +539,7 @@ function createBareBlocks512Low(config = {}) {
             _.aluB = _.imm = 1;                                     // #196 |       x02 = x04 = 0x01
             _.bX = _.alu['+'];                                      // #197 |       x20 = x00['+']
         }                                                           //      |
-    }                                                               // #198 | k1:   if (x00['TRUE']) goto t4
+    }                                                               // #198 | k1:   if (x00['TRUE']) goto s4
 
     // type: GOTO | called: 1x
     function actionRight() {
@@ -552,7 +552,7 @@ function createBareBlocks512Low(config = {}) {
             _.aluB = _.imm = 1;                                     // #205 |       x02 = x04 = 0x01
             _.bX = _.alu['-'];                                      // #206 |       x20 = x00['-']
         }                                                           //      |
-    }                                                               // #207 | l1:   if (x00['TRUE']) goto t4
+    }                                                               // #207 | l1:   if (x00['TRUE']) goto s4
 
     // type: GOTO | called: 1x
     function actionRotate() {
@@ -572,7 +572,7 @@ function createBareBlocks512Low(config = {}) {
             _.aluB = _.imm = 0x3;                                   // #221 |       x02 = x04 = 0x03
             _.bR = _.alu['&'];                                      // #222 |       x22 = x00['&']
         }                                                           //      |
-    }                                                               // #223 | m2:   if (x00['TRUE']) goto t4
+    }                                                               // #223 | m2:   if (x00['TRUE']) goto s4
 
     // type: GOTO | called: 1x
     function actionDown() {
@@ -588,214 +588,211 @@ function createBareBlocks512Low(config = {}) {
             _.timerLock = _.imm = DEFINE.LOCK_DELAY;                // #233 | n1:   x2C = x04 = 0x1E
             _.lockMoves = _.imm = DEFINE.LOCK_MOVES_MAX;            // #234 |       x2E = x04 = 0x0F
         }                                                           //      |
-    }                                                               // #235 | n2:   if (x00['TRUE']) goto t6
-
-    // type: GOTO | called: 1x
-    function updateKeyRaw() {
-        _.keyRaw = _.imm = 0;                                       // #236 | uKRw: x26 = x04 = 0x00
-        _.aluA = _.keypad;                                          // #237 |       x01 = x0A
-        _.aluB = _.imm = DEFINE.KEY_LEFT;                           // #238 |       x02 = x04 = 0x02
-        if (_.alu['&']) {                                           // #239 |       if (!x00['&']) goto o1
-            _.keyRaw = _.imm = DEFINE.KEY_LEFT;                     // #240 |       x26 = x04 = 0x02
-        }                                                           //      |
-        _.aluA = _.keypad;                                          // #241 | o1:   x01 = x0A
-        _.aluB = _.imm = DEFINE.KEY_RIGHT;                          // #242 |       x02 = x04 = 0x04
-        if (_.alu['&']) {                                           // #243 |       if (!x00['&']) goto o2
-            _.keyRaw = _.imm = DEFINE.KEY_RIGHT;                    // #244 |       x26 = x04 = 0x04
-        }                                                           //      |
-        _.aluA = _.keypad;                                          // #245 | o2:   x01 = x0A
-        _.aluB = _.imm = DEFINE.KEY_ROTATE;                         // #246 |       x02 = x04 = 0x08
-        if (_.alu['&']) {                                           // #247 |       if (!x00['&']) goto o3
-            _.keyRaw = _.imm = DEFINE.KEY_ROTATE;                   // #248 |       x26 = x04 = 0x08
-        }                                                           //      |
-        _.aluA = _.keypad;                                          // #249 | o3:   x01 = x0A
-        _.aluB = _.imm = DEFINE.KEY_NEW_GAME;                       // #250 |       x02 = x04 = 0x10
-        if (_.alu['&']) {                                           // #251 |       if (!x00['&']) goto o4
-            _.keyRaw = _.imm = DEFINE.KEY_NEW_GAME;                 // #252 |       x26 = x04 = 0x10
-        }                                                           //      |
-    }                                                               // #253 | o4:   if (x00['TRUE']) goto q1
+    }                                                               // #235 | n2:   if (x00['TRUE']) goto s6
 
     // type: CALL/RET | called: 2x
     function updateTimerKey() {
-        _.timerKey = _.imm = DEFINE.REPEAT_DEFAULT;                 // #254 | uTKy: x29 = x04 = 0x1E
-        _.aluA = _.key;                                             // #255 |       x01 = x25
-        _.aluB = _.imm = DEFINE.KEY_LEFT;                           // #256 |       x02 = x04 = 0x02
-        if (!_.alu['==']) {                                         // #257 |       if (x00['==']) goto p1
-            _.aluA = _.key;                                         // #258 |       x01 = x25
-            _.aluB = _.imm = DEFINE.KEY_RIGHT;                      // #259 |       x02 = x04 = 0x04
-            if (!_.alu['==']) return;                               // #260 |       if (!x00['==']) goto p2
+        _.timerKey = _.imm = DEFINE.REPEAT_DEFAULT;                 // #236 | uTKy: x29 = x04 = 0x1E
+        _.aluA = _.key;                                             // #237 |       x01 = x25
+        _.aluB = _.imm = DEFINE.KEY_LEFT;                           // #238 |       x02 = x04 = 0x02
+        if (!_.alu['==']) {                                         // #239 |       if (x00['==']) goto o1
+            _.aluA = _.key;                                         // #240 |       x01 = x25
+            _.aluB = _.imm = DEFINE.KEY_RIGHT;                      // #241 |       x02 = x04 = 0x04
+            if (!_.alu['==']) return;                               // #242 |       if (!x00['==']) goto o2
         }                                                           //      |
-        _.timerKey = _.x;                                           // #261 | p1:   x29 = x13
-    }                                                               // #262 | p2:   if (x00['TRUE']) ret
+        _.timerKey = _.x;                                           // #243 | o1:   x29 = x13
+    }                                                               // #244 | o2:   if (x00['TRUE']) ret
 
     // type: GOTO | called: 1x
     function processKeypad() {
-        _.a = _.keyRaw;                                             // #263 | pKpd: x10 = x26
-        updateKeyRaw();                                             // #264 |       if (x00['TRUE']) goto uKRw
-        _.aluA = _.a;                                               // #265 | q1:   x01 = x10
-        _.aluB = _.keyRaw;                                          // #266 |       x02 = x26
-        if (_.alu['==']) {                                          // #267 |       if (!x00['==']) goto q2
-            _.key = _.imm = 0;                                      // #268 |       x25 = x04 = 0x00
-            if (_.keyRaw) {                                         // #269 |       if (!x26) goto q3
-                if (!_.timerKey) {                                  // #270 |       if (x29) goto q3
-                    _.key = _.keyRaw;                               // #271 |       x25 = x26
-                    _.x = _.imm = DEFINE.REPEAT_RATE_LR;            // #272 |       x13 = x04 = 0x03
-                    updateTimerKey();                               // #273 |       if (x00['TRUE']) call uTKy
+        _.a = _.keyRaw;                                             // #245 | pKpd: x10 = x26
+        _.keyRaw = _.imm = 0;                                       // #246 |       x26 = x04 = 0x00
+        _.aluA = _.keypad;                                          // #247 |       x01 = x0A
+        _.aluB = _.imm = DEFINE.KEY_LEFT;                           // #248 |       x02 = x04 = 0x02
+        if (_.alu['&']) {                                           // #249 |       if (!x00['&']) goto p1
+            _.keyRaw = _.imm = DEFINE.KEY_LEFT;                     // #250 |       x26 = x04 = 0x02
+        }                                                           //      |
+        _.aluA = _.keypad;                                          // #251 | p1:   x01 = x0A
+        _.aluB = _.imm = DEFINE.KEY_RIGHT;                          // #252 |       x02 = x04 = 0x04
+        if (_.alu['&']) {                                           // #253 |       if (!x00['&']) goto p2
+            _.keyRaw = _.imm = DEFINE.KEY_RIGHT;                    // #254 |       x26 = x04 = 0x04
+        }                                                           //      |
+        _.aluA = _.keypad;                                          // #255 | p2:   x01 = x0A
+        _.aluB = _.imm = DEFINE.KEY_ROTATE;                         // #256 |       x02 = x04 = 0x08
+        if (_.alu['&']) {                                           // #257 |       if (!x00['&']) goto p3
+            _.keyRaw = _.imm = DEFINE.KEY_ROTATE;                   // #258 |       x26 = x04 = 0x08
+        }                                                           //      |
+        _.aluA = _.keypad;                                          // #259 | p3:   x01 = x0A
+        _.aluB = _.imm = DEFINE.KEY_NEW_GAME;                       // #260 |       x02 = x04 = 0x10
+        if (_.alu['&']) {                                           // #261 |       if (!x00['&']) goto p4
+            _.keyRaw = _.imm = DEFINE.KEY_NEW_GAME;                 // #262 |       x26 = x04 = 0x10
+        }                                                           //      |
+        _.aluA = _.a;                                               // #263 | p4:   x01 = x10
+        _.aluB = _.keyRaw;                                          // #264 |       x02 = x26
+        if (_.alu['==']) {                                          // #265 |       if (!x00['==']) goto p5
+            _.key = _.imm = 0;                                      // #266 |       x25 = x04 = 0x00
+            if (_.keyRaw) {                                         // #267 |       if (!x26) goto p6
+                if (!_.timerKey) {                                  // #268 |       if (x29) goto p6
+                    _.key = _.keyRaw;                               // #269 |       x25 = x26
+                    _.x = _.imm = DEFINE.REPEAT_RATE_LR;            // #270 |       x13 = x04 = 0x03
+                    updateTimerKey();                               // #271 |       if (x00['TRUE']) call uTKy
                 }                                                   //      |
             }                                                       //      |
-        } else {                                                    // #274 |       if (x00['TRUE']) goto q3
-            _.key = _.keyRaw;                                       // #275 | q2:   x25 = x26
-            _.x = _.imm = DEFINE.REPEAT_DELAY_LR;                   // #276 |       x13 = x04 = 0x0A
-            updateTimerKey();                                       // #277 |       if (x00['TRUE']) call uTKy
+        } else {                                                    // #272 |       if (x00['TRUE']) goto p6
+            _.key = _.keyRaw;                                       // #273 | p5:   x25 = x26
+            _.x = _.imm = DEFINE.REPEAT_DELAY_LR;                   // #274 |       x13 = x04 = 0x0A
+            updateTimerKey();                                       // #275 |       if (x00['TRUE']) call uTKy
         }                                                           //      |
-        if (_.timerKey) {                                           // #278 | q3:   if (!x29) goto q4
-            _.aluA = _.timerKey;                                    // #279 |       x01 = x29
-            _.aluB = _.imm = 1;                                     // #280 |       x02 = x04 = 0x01
-            _.timerKey = _.alu['-'];                                // #281 |       x29 = x00['-']
+        if (_.timerKey) {                                           // #276 | p6:   if (!x29) goto p7
+            _.aluA = _.timerKey;                                    // #277 |       x01 = x29
+            _.aluB = _.imm = 1;                                     // #278 |       x02 = x04 = 0x01
+            _.timerKey = _.alu['-'];                                // #279 |       x29 = x00['-']
         }                                                           //      |
-    }                                                               // #282 | q4:   if (x00['TRUE']) goto w2
+    }                                                               // #280 | p7:   if (x00['TRUE']) goto v2
 
     // type: GOTO | called: 1x
     function processKeypadDown() {
-        _.a = _.keyDownRaw;                                         // #283 | pKDn: x10 = x28
-        _.aluA = _.keypad;                                          // #284 |       x01 = x0A
-        _.aluB = _.imm = DEFINE.KEY_DOWN;                           // #285 |       x02 = x04 = 0x01
-        _.keyDownRaw = _.alu['&'];                                  // #286 |       x28 = x00['&']
-        _.aluA = _.a;                                               // #287 |       x01 = x10
-        _.aluB = _.keyDownRaw;                                      // #288 |       x02 = x28
-        if (_.alu['==']) {                                          // #289 |       if (!x00['==']) goto r1
-            _.keyDown = _.imm = 0;                                  // #290 |       x27 = x04 = 0x00
-            if (_.keyDownRaw) {                                     // #291 |       if (!x28) goto r2
-                if (!_.timerKeyDown) {                              // #292 |       if (x2A) goto r2
-                    _.keyDown = _.imm = 1;                          // #293 |       x27 = x04 = 0x01
-                    _.timerKeyDown = _.imm = DEFINE.REPEAT_RATE_DOWN;  // #294 |    x2A = x04 = 0x02
+        _.a = _.keyDownRaw;                                         // #281 | pKDn: x10 = x28
+        _.aluA = _.keypad;                                          // #282 |       x01 = x0A
+        _.aluB = _.imm = DEFINE.KEY_DOWN;                           // #283 |       x02 = x04 = 0x01
+        _.keyDownRaw = _.alu['&'];                                  // #284 |       x28 = x00['&']
+        _.aluA = _.a;                                               // #285 |       x01 = x10
+        _.aluB = _.keyDownRaw;                                      // #286 |       x02 = x28
+        if (_.alu['==']) {                                          // #287 |       if (!x00['==']) goto q1
+            _.keyDown = _.imm = 0;                                  // #288 |       x27 = x04 = 0x00
+            if (_.keyDownRaw) {                                     // #289 |       if (!x28) goto q2
+                if (!_.timerKeyDown) {                              // #290 |       if (x2A) goto q2
+                    _.keyDown = _.imm = 1;                          // #291 |       x27 = x04 = 0x01
+                    _.timerKeyDown = _.imm = DEFINE.REPEAT_RATE_DOWN;  // #292 |    x2A = x04 = 0x02
                 }                                                   //      |
             }                                                       //      |
-        } else {                                                    // #295 |       if (x00['TRUE']) goto r2
-            _.keyDown = _.keyDownRaw;                               // #296 | r1:   x27 = x28
-            _.timerKeyDown = _.imm = DEFINE.REPEAT_DELAY_DOWN;      // #297 |       x2A = x04 = 0x05
+        } else {                                                    // #293 |       if (x00['TRUE']) goto q2
+            _.keyDown = _.keyDownRaw;                               // #294 | q1:   x27 = x28
+            _.timerKeyDown = _.imm = DEFINE.REPEAT_DELAY_DOWN;      // #295 |       x2A = x04 = 0x05
         }                                                           //      |
-        if (_.timerKeyDown) {                                       // #298 | r2:   if (!x2A) goto r3
-            _.aluA = _.timerKeyDown;                                // #299 |       x01 = x2A
-            _.aluB = _.imm = 1;                                     // #300 |       x02 = x04 = 0x01
-            _.timerKeyDown = _.alu['-'];                            // #301 |       x2A = x00['-']
+        if (_.timerKeyDown) {                                       // #296 | q2:   if (!x2A) goto q3
+            _.aluA = _.timerKeyDown;                                // #297 |       x01 = x2A
+            _.aluB = _.imm = 1;                                     // #298 |       x02 = x04 = 0x01
+            _.timerKeyDown = _.alu['-'];                            // #299 |       x2A = x00['-']
         }                                                           //      |
-    }                                                               // #302 | r3:   if (x00['TRUE']) goto w3
+    }                                                               // #300 | q3:   if (x00['TRUE']) goto v3
 
     // type: GOTO | called: 1x
     function processAutoDown() {
-        if (!_.flagRunning) return;                                 // #303 | pADn: if (!x30) goto s3
-        if (_.keyDown) {                                            // #304 |       if (!x27) goto s1
-            _.timerAutoDown = _.autoDownDelay;                      // #305 |       x2B = x2D
-        } else {                                                    // #306 |       if (x00['TRUE']) goto s2
-            if (!_.timerAutoDown) {                                 // #307 | s1:   if (x2B) goto s2
-                _.keyDown = _.imm = 1;                              // #308 |       x27 = x04 = 0x01
-                _.timerAutoDown = _.autoDownDelay;                  // #309 |       x2B = x2D
+        if (!_.flagRunning) return;                                 // #301 | pADn: if (!x30) goto r3
+        if (_.keyDown) {                                            // #302 |       if (!x27) goto r1
+            _.timerAutoDown = _.autoDownDelay;                      // #303 |       x2B = x2D
+        } else {                                                    // #304 |       if (x00['TRUE']) goto r3
+            if (_.timerAutoDown) {                                  // #305 | r1:   if (!x2B) goto r2
+                _.aluA = _.timerAutoDown;                           // #306 |       x01 = x2B
+                _.aluB = _.imm = 1;                                 // #307 |       x02 = x04 = 0x01
+                _.timerAutoDown = _.alu['-'];                       // #308 |       x2B = x00['-']
+            }                                                       //      |
+            if (!_.timerAutoDown) {                                 // #309 | r2:   if (x2B) goto r3
+                _.keyDown = _.imm = 1;                              // #310 |       x27 = x04 = 0x01
+                _.timerAutoDown = _.autoDownDelay;                  // #311 |       x2B = x2D
             }                                                       //      |
         }                                                           //      |
-        if (_.timerAutoDown) {                                      // #310 | s2:   if (!x2B) goto s3
-            _.aluA = _.timerAutoDown;                               // #311 |       x01 = x2B
-            _.aluB = _.imm = 1;                                     // #312 |       x02 = x04 = 0x01
-            _.timerAutoDown = _.alu['-'];                           // #313 |       x2B = x00['-']
-        }                                                           //      |
-    }                                                               // #314 | s3:   if (x00['TRUE']) goto w4
+    }                                                               // #312 | r3:   if (x00['TRUE']) goto v4
 
     // type: GOTO | called: 1x
     function processActions() {
-        if (!_.key) {                                               // #315 | pAct: if (x25) goto t1
-            if (!_.keyDown) return;                                 // #316 |       if (!x27) goto t7
+        if (!_.key) {                                               // #313 | pAct: if (x25) goto s1
+            if (!_.keyDown) return;                                 // #314 |       if (!x27) goto s7
         }                                                           //      |
-        _.aluA = _.key;                                             // #317 | t1:   x01 = x25
-        _.aluB = _.imm = DEFINE.KEY_NEW_GAME;                       // #318 |       x02 = x04 = 0x10
-        if (_.alu['==']) {                                          // #319 |       if (!x00['==']) goto t2
-            actionNewGame();                                        // #320 |       if (x00['TRUE']) call aNGm
-            return;                                                 // #321 |       if (x00['TRUE']) goto t7
+        _.aluA = _.key;                                             // #315 | s1:   x01 = x25
+        _.aluB = _.imm = DEFINE.KEY_NEW_GAME;                       // #316 |       x02 = x04 = 0x10
+        if (_.alu['==']) {                                          // #317 |       if (!x00['==']) goto s2
+            actionNewGame();                                        // #318 |       if (x00['TRUE']) call aNGm
+            return;                                                 // #319 |       if (x00['TRUE']) goto s7
         }                                                           //      |
-        if (!_.flagRunning) return;                                 // #322 | t2:   if (!x30) goto t7
-        bErase();                                                   // #323 |       if (x00['TRUE']) goto bErs
-        if (_.key) {                                                // #324 | t3:   if (!x25) goto t5
-            _.aluA = _.key;                                         // #325 |       x01 = x25
-            _.aluB = _.imm = DEFINE.KEY_LEFT;                       // #326 |       x02 = x04 = 0x02
-            if (_.alu['==']) {                                      // #327 |       if (x00['==']) goto aLft
+        if (!_.flagRunning) return;                                 // #320 | s2:   if (!x30) goto s7
+        bErase();                                                   // #321 |       if (x00['TRUE']) goto bErs
+        if (_.key) {                                                // #322 | s3:   if (!x25) goto s5
+            _.aluA = _.key;                                         // #323 |       x01 = x25
+            _.aluB = _.imm = DEFINE.KEY_LEFT;                       // #324 |       x02 = x04 = 0x02
+            if (_.alu['==']) {                                      // #325 |       if (x00['==']) goto aLft
                 actionLeft();                                       //      |
             } else {                                                //      |
-                _.aluA = _.key;                                     // #328 |       x01 = x25
-                _.aluB = _.imm = DEFINE.KEY_RIGHT;                  // #329 |       x02 = x04 = 0x04
-                if (_.alu['==']) {                                  // #330 |       if (x00['==']) goto aRgt
+                _.aluA = _.key;                                     // #326 |       x01 = x25
+                _.aluB = _.imm = DEFINE.KEY_RIGHT;                  // #327 |       x02 = x04 = 0x04
+                if (_.alu['==']) {                                  // #328 |       if (x00['==']) goto aRgt
                     actionRight();                                  //      |
                 } else {                                            //      |
-                    actionRotate();                                 // #331 |       if (x00['TRUE']) goto aRot
+                    actionRotate();                                 // #329 |       if (x00['TRUE']) goto aRot
                 }                                                   //      |
             }                                                       //      |
-            if (!_.a) updateLockDelay();                            // #332 | t4:   if (!x10) goto uLDl
+            if (!_.a) updateLockDelay();                            // #330 | s4:   if (!x10) goto uLDl
         }                                                           //      |
-        if (_.keyDown) actionDown();                                // #333 | t5:   if (x27) goto aDwn
-        updateFlagGrounded();                                       // #334 | t6:   if (x00['TRUE']) call uFGr
-        bDraw();                                                    // #335 |       if (x00['TRUE']) call bDrw
-    }                                                               // #336 | t7:   if (x00['TRUE']) goto w5
+        if (_.keyDown) actionDown();                                // #331 | s5:   if (x27) goto aDwn
+        updateFlagGrounded();                                       // #332 | s6:   if (x00['TRUE']) call uFGr
+        bDraw();                                                    // #333 |       if (x00['TRUE']) call bDrw
+    }                                                               // #334 | s7:   if (x00['TRUE']) goto v5
 
     // type: GOTO | called: 1x
     function processLock() {
-        if (!_.flagRunning) return;                                 // #337 | pLck: if (!x30) goto u4
-        if (!_.flagGrounded) return;                                // #338 |       if (!x31) goto u4
-        if (_.timerLock) {                                          // #339 |       if (!x2C) goto dRCl
-            _.aluA = _.timerLock;                                   // #340 |       x01 = x2C
-            _.aluB = _.imm = 1;                                     // #341 |       x02 = x04 = 0x01
-            _.timerLock = _.alu['-'];                               // #342 |       x2C = x00['-']
-            return;                                                 // #343 |       if (x00['TRUE']) goto u4
+        if (!_.flagRunning) return;                                 // #335 | pLck: if (!x30) goto t4
+        if (!_.flagGrounded) return;                                // #336 |       if (!x31) goto t4
+        if (_.timerLock) {                                          // #337 |       if (!x2C) goto dRCl
+            _.aluA = _.timerLock;                                   // #338 |       x01 = x2C
+            _.aluB = _.imm = 1;                                     // #339 |       x02 = x04 = 0x01
+            _.timerLock = _.alu['-'];                               // #340 |       x2C = x00['-']
+            return;                                                 // #341 |       if (x00['TRUE']) goto t4
         }                                                           //      |
         displayFullRowsClear();                                     //      |
-        bNew();                                                     // #344 | u1:   if (x00['TRUE']) call bNew
-        bIsColliding();                                             // #345 |       if (x00['TRUE']) call bCol
-        if (_.a) {                                                  // #346 |       if (!x10) goto u2
-            _.flagRunning = _.imm = 0;                              // #347 |       x30 = x04 = 0x00
-        } else {                                                    // #348 |       if (x00['TRUE']) goto u3
-            updateFlagGrounded();                                   // #349 | u2:   if (x00['TRUE']) call uFGr
+        bNew();                                                     // #342 | t1:   if (x00['TRUE']) call bNew
+        bIsColliding();                                             // #343 |       if (x00['TRUE']) call bCol
+        if (_.a) {                                                  // #344 |       if (!x10) goto t2
+            _.flagRunning = _.imm = 0;                              // #345 |       x30 = x04 = 0x00
+        } else {                                                    // #346 |       if (x00['TRUE']) goto t3
+            updateFlagGrounded();                                   // #347 | t2:   if (x00['TRUE']) call uFGr
         }                                                           //      |
-        bDraw();                                                    // #350 | u3:   if (x00['TRUE']) call bDrw
-    }                                                               // #351 | u4:   if (x00['TRUE']) goto w6
+        bDraw();                                                    // #348 | t3:   if (x00['TRUE']) call bDrw
+    }                                                               // #349 | t4:   if (x00['TRUE']) goto v6
 
     // type: GOTO | called: 1x
     function processRandomizer() {
-        _.aluA = _.bRandomShape;                                    // #352 | pRnd: x01 = x24
-        _.aluB = _.imm = DEFINE.B_SHAPES_STRIDE;                    // #353 |       x02 = x04 = 0x04
-        _.bRandomShape = _.alu['+'];                                // #354 |       x24 = x00['+']
-        _.aluA = _.bRandomShape;                                    // #355 |       x01 = x24
-        _.aluB = _.imm = DEFINE.B_SHAPES_SCALED;                    // #356 |       x02 = x04 = 0x1C
-        if (_.alu['==']) {                                          // #357 |       if (!x00['==']) goto v1
-            _.bRandomShape = _.imm = 0;                             // #358 |       x24 = x04 = 0x00
+        _.aluA = _.bRandomShape;                                    // #350 | pRnd: x01 = x24
+        _.aluB = _.imm = DEFINE.B_SHAPES_STRIDE;                    // #351 |       x02 = x04 = 0x04
+        _.bRandomShape = _.alu['+'];                                // #352 |       x24 = x00['+']
+        _.aluA = _.bRandomShape;                                    // #353 |       x01 = x24
+        _.aluB = _.imm = DEFINE.B_SHAPES_SCALED;                    // #354 |       x02 = x04 = 0x1C
+        if (_.alu['==']) {                                          // #355 |       if (!x00['==']) goto u1
+            _.bRandomShape = _.imm = 0;                             // #356 |       x24 = x04 = 0x00
         }                                                           //      |
-    }                                                               // #359 | v1:   if (x00['TRUE']) goto w1
+    }                                                               // #357 | u1:   if (x00['TRUE']) goto v1
 
     // type: ENTRY
     function init() {
-        _.bRandomShape = _.imm = DEFINE.B_RANDOM_SHAPE_INIT;        // #360 | init: x24 = x04 = 0x00
-        _.keyRaw = _.imm = 0;                                       // #361 |       x26 = x04 = 0x00
-        _.keyDownRaw = _.imm = 0;                                   // #362 |       x28 = x04 = 0x00
-        _.timerKey = _.imm = 0;                                     // #363 |       x29 = x04 = 0x00
-        _.timerKeyDown = _.imm = 0;                                 // #364 |       x2A = x04 = 0x00
-        actionNewGame();                                            // #365 |       if (x00['TRUE']) call aNGm
-        _.tickLast = _.tick;                                        // #366 |       x2F = x0B
-    }                                                               // #367 |       if (x00['TRUE']) goto loop
+        _.bRandomShape = _.imm = DEFINE.B_RANDOM_SHAPE_INIT;        // #358 | init: x24 = x04 = 0x00
+        _.keyRaw = _.imm = 0;                                       // #359 |       x26 = x04 = 0x00
+        _.keyDownRaw = _.imm = 0;                                   // #360 |       x28 = x04 = 0x00
+        _.timerKey = _.imm = 0;                                     // #361 |       x29 = x04 = 0x00
+        _.timerKeyDown = _.imm = 0;                                 // #362 |       x2A = x04 = 0x00
+        actionNewGame();                                            // #363 |       if (x00['TRUE']) call aNGm
+        _.tickLast = _.tick;                                        // #364 |       x2F = x0B
+    }                                                               // #365 |       if (x00['TRUE']) goto loop
 
     // type: ENTRY
     function loop() {
-        processRandomizer();                                        // #368 | loop: if (x00['TRUE']) goto pRnd
+        processRandomizer();                                        // #366 | loop: if (x00['TRUE']) goto pRnd
         while (true) {                                              //      |
-            _.aluA = _.tick;                                        // #369 | w1:   x01 = x0B
-            _.aluB = _.tickLast;                                    // #370 |       x02 = x2F
-            if (_.alu['==']) break;                                 // #371 |       if (x00['==']) goto w7
-            processKeypad();                                        // #372 |       if (x00['TRUE']) goto pKpd
-            processKeypadDown();                                    // #373 | w2:   if (x00['TRUE']) goto pKDn
-            processAutoDown();                                      // #374 | w3:   if (x00['TRUE']) goto pADn
-            processActions();                                       // #375 | w4:   if (x00['TRUE']) goto pAct
-            processLock();                                          // #376 | w5:   if (x00['TRUE']) goto pLck
-            _.aluA = _.tickLast;                                    // #377 | w6:   x01 = x2F
-            _.aluB = _.imm = 1;                                     // #378 |       x02 = x04 = 0x01
-            _.tickLast = _.alu['+'];                                // #379 |       x2F = x00['+']
-        }                                                           // #380 |       if (x00['TRUE']) goto w1
-    }                                                               // #381 | w7:   if (x00['TRUE']) goto loop
+            _.aluA = _.tick;                                        // #367 | v1:   x01 = x0B
+            _.aluB = _.tickLast;                                    // #368 |       x02 = x2F
+            if (_.alu['==']) break;                                 // #369 |       if (x00['==']) goto v7
+            processKeypad();                                        // #370 |       if (x00['TRUE']) goto pKpd
+            processKeypadDown();                                    // #371 | v2:   if (x00['TRUE']) goto pKDn
+            processAutoDown();                                      // #372 | v3:   if (x00['TRUE']) goto pADn
+            processActions();                                       // #373 | v4:   if (x00['TRUE']) goto pAct
+            processLock();                                          // #374 | v5:   if (x00['TRUE']) goto pLck
+            _.aluA = _.tickLast;                                    // #375 | v6:   x01 = x2F
+            _.aluB = _.imm = 1;                                     // #376 |       x02 = x04 = 0x01
+            _.tickLast = _.alu['+'];                                // #377 |       x2F = x00['+']
+        }                                                           // #378 |       if (x00['TRUE']) goto v1
+    }                                                               // #379 | v7:   if (x00['TRUE']) goto loop
 
+                                                                    // #380 |       nop
+                                                                    // #381 |       nop
                                                                     // #382 |       nop
                                                                     // #383 |       nop
                                                                     // #384 |       nop

@@ -380,14 +380,14 @@ function createBareBlocks256Low(config = {}) {
         _.bY = _.imm = DEFINE.B_NEW_Y;                              // #106 |       x11 = x04 = 0x00
         _.bR = _.imm = DEFINE.B_NEW_R;                              // #107 |       x12 = x04 = 0x00
         _.bS = _.bRandomShape;                                      // #108 |       x13 = x14
-        _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;           // #109 |       x19 = x04 = 0x0D
+        _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;           // #109 |       x19 = x04 = 0x3C
         _.flagGrounded = _.imm = 0;                                 // #110 |       x1C = x04 = 0x00
     }                                                               // #111 |       if (x00['TRUE']) ret
 
     // type: GOTO | called: 1x
     function updateLockDelay() {
         if (_.flagGrounded) {                                       // #112 | uLDl: if (!x1C) goto g1
-            _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;       // #113 |       x19 = x04 = 0x0D
+            _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;       // #113 |       x19 = x04 = 0x3C
         }                                                           //      |
     }                                                               // #114 | g1:   if (x00['TRUE']) goto n4
 
@@ -451,7 +451,7 @@ function createBareBlocks256Low(config = {}) {
         } else {                                                    // #158 |       if (x00['TRUE']) goto k2
             _.flagGrounded = _.imm = 0;                             // #159 | k1:   x1C = x04 = 0x00
         }                                                           //      |
-        _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;           // #160 | k2:   x19 = x04 = 0x0D
+        _.timerAutoDown = _.imm = DEFINE.AUTO_DOWN_DELAY;           // #160 | k2:   x19 = x04 = 0x3C
     }                                                               // #161 | k3:   if (x00['TRUE']) goto n5
 
     // type: GOTO | called: 1x
@@ -483,12 +483,12 @@ function createBareBlocks256Low(config = {}) {
             if (_.keyRaw) {                                         // #183 |       if (!x16) goto l5
                 if (!_.timerKey) {                                  // #184 |       if (x18) goto l5
                     _.key = _.keyRaw;                               // #185 |       x15 = x16
-                    _.timerKey = _.imm = DEFINE.REPEAT_RATE;        // #186 |       x18 = x04 = 0x02
+                    _.timerKey = _.imm = DEFINE.REPEAT_RATE;        // #186 |       x18 = x04 = 0x03
                 }                                                   //      |
             }                                                       //      |
         } else {                                                    // #187 |       if (x00['TRUE']) goto l5
             _.key = _.keyRaw;                                       // #188 | l4:   x15 = x16
-            _.timerKey = _.imm = DEFINE.REPEAT_DELAY;               // #189 |       x18 = x04 = 0x04
+            _.timerKey = _.imm = DEFINE.REPEAT_DELAY;               // #189 |       x18 = x04 = 0x0A
         }                                                           //      |
         if (_.timerKey) {                                           // #190 | l5:   if (!x18) goto l6
             _.aluA = _.timerKey;                                    // #191 |       x01 = x18
