@@ -1,3 +1,18 @@
+// =============================================================================================================
+//
+//                  ____      _     ____   _____    ____   _       ___    ____  _  __  ____
+//                 | __ )    / \   |  _ \ | ____|  | __ ) | |     / _ \  / ___|| |/ / / ___|
+//                 |  _ \   / _ \  | |_) ||  _|    |  _ \ | |    | | | || |    | ' /  \___ \
+//                 | |_) | / ___ \ |  _ < | |___   | |_) || |___ | |_| || |___ | . \   ___) |
+//                 |____/ /_/   \_\|_| \_\|_____|  |____/ |_____| \___/  \____||_|\_\ |____/
+//
+//                                        Bare Blocks Game (512-high)
+//
+//                                https://github.com/robertrypula/bare-blocks
+//                                       (c) Robert Rypuła 2022 - 2026
+//
+// =============================================================================================================
+
 'use strict';
 
 function createBareBlocks512High(config = {}) {
@@ -20,22 +35,13 @@ function createBareBlocks512High(config = {}) {
 
     const msToFrames = (ms) => Math.max(1, Math.round((ms * config.targetFps) / 1000));
 
-    // wordSize | max uint | max sizeX | targetFps range
-    // ---------+----------+-----------+-----------------
-    // 10 bit+  |    1023+ |    10+    |  1 .. 1000 fps
-    //  9 bit   |     511  |     9     |  1 ..  511 fps
-    //  8 bit   |     255  |     8     |  1 ..  255 fps
-    //  7 bit   |     127  |     7     |  1 ..  127 fps
-    //  6 bit   |      63  |     6     |  1 ..   63 fps
-    //  5 bit   |      31  |     5     |  1 ..   31 fps
-
     // =========================================================================================================
     // DEFINES
     // =========================================================================================================
 
     const DEFINE = {};
 
-    // CPU / word
+    // word
     DEFINE.WORD_SIZE               = config.wordSize;
     DEFINE.WORD_MAX_VALUE          = (1 << DEFINE.WORD_SIZE) - 1;
 
@@ -140,52 +146,52 @@ function createBareBlocks512High(config = {}) {
     // =========================================================================================================
 
     // I/O
-    let tick = 0;
-    let keypad = 0;
-    let display = [  // default 16 rows (resized when length !== SIZE_Y)
-        0b00000000,  // row #0
-        0b00000000,  // row #1
-        0b00000000,  // row #2
-        0b00000000,  // row #3
-        0b00000000,  // row #4
-        0b00000000,  // row #5
-        0b00000000,  // row #6
-        0b00000000,  // row #7
-        0b00000000,  // row #8
-        0b00000000,  // row #9
-        0b00000000,  // row #10
-        0b00000000,  // row #11
-        0b00000000,  // row #12
-        0b00000000,  // row #13
-        0b00000000,  // row #14
-        0b00000000,  // row #15
+    const display = [  // default 16 rows (resized when length !== SIZE_Y)
+        0b00000000,    // row #0
+        0b00000000,    // row #1
+        0b00000000,    // row #2
+        0b00000000,    // row #3
+        0b00000000,    // row #4
+        0b00000000,    // row #5
+        0b00000000,    // row #6
+        0b00000000,    // row #7
+        0b00000000,    // row #8
+        0b00000000,    // row #9
+        0b00000000,    // row #10
+        0b00000000,    // row #11
+        0b00000000,    // row #12
+        0b00000000,    // row #13
+        0b00000000,    // row #14
+        0b00000000,    // row #15
     ];
+    let keypad = 0;
+    let tick;
 
     // scratch
-    let a = 0;
-    let i = 0;
-    let x = 0;
-    let y = 0;
+    let a;
+    let i;
+    let y;
+    let x;
 
     // state
-    let flagRunning = 0;
-    let flagGrounded = 0;
-    let bX = 0;
-    let bY = 0;
-    let bR = 0;
-    let bS = 0;
-    let bRandomShape = 0;
-    let key = 0;
-    let keyRaw = 0;
-    let keyDown = 0;
-    let keyDownRaw = 0;
-    let timerKey = 0;
-    let timerKeyDown = 0;
-    let timerAutoDown = 0;
-    let timerLock = 0;
-    let autoDownDelay = 0;
-    let lockMoves = 0;
-    let tickLast = 0;
+    let bX;
+    let bY;
+    let bR;
+    let bS;
+    let bRandomShape;
+    let key;
+    let keyRaw;
+    let keyDown;
+    let keyDownRaw;
+    let timerKey;
+    let timerKeyDown;
+    let timerAutoDown;
+    let timerLock;
+    let autoDownDelay;
+    let lockMoves;
+    let tickLast;
+    let flagRunning;
+    let flagGrounded;
 
     // =========================================================================================================
     // CODE
@@ -228,7 +234,7 @@ function createBareBlocks512High(config = {}) {
         i = DEFINE.SIZE_Y;
         y = DEFINE.SIZE_Y;
 
-        while (i) {
+        do {
             i--;
             a = display[i];
 
@@ -238,7 +244,7 @@ function createBareBlocks512High(config = {}) {
                 y--;
                 display[y] = a;
             }
-        }
+        } while (i);
 
         displayClearTop();
     }
@@ -261,35 +267,35 @@ function createBareBlocks512High(config = {}) {
     function bDraw() {                                                            // type: CALL/RET | called: 3x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelSet();
-        }
+        } while (i);
     }
 
     function bErase() {                                                               // type: GOTO | called: 1x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelClear();
-        }
+        } while (i);
     }
 
     function bIsColliding() {                                                    // type: CALL/RET | called: 10x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelRead();
 
             if (a) {
-                break;
+                return;
             }
-        }
+        } while (i);
     }
 
     function bWallKick() {                                                            // type: GOTO | called: 1x
