@@ -150,8 +150,8 @@ function createBareBlocks256High(config = {}) {
         0b00000000,    // row #14
         0b00000000,    // row #15
     ];
-    let tick;
     let keypad = 0;
+    let tick;
 
     // scratch
     let a;
