@@ -41,7 +41,7 @@ function createBareBlocks256High(config = {}) {
 
     const DEFINE = {};
 
-    // CPU / word
+    // word
     DEFINE.WORD_SIZE               = config.wordSize;
     DEFINE.WORD_MAX_VALUE          = (1 << DEFINE.WORD_SIZE) - 1;
 
@@ -205,7 +205,7 @@ function createBareBlocks256High(config = {}) {
         i = DEFINE.SIZE_Y;
         y = DEFINE.SIZE_Y;
 
-        while (i) {
+        do {
             i--;
             a = display[i];
 
@@ -213,7 +213,7 @@ function createBareBlocks256High(config = {}) {
                 y--;
                 display[y] = a;
             }
-        }
+        } while (i);
 
         displayClearTop();
     }
@@ -236,35 +236,35 @@ function createBareBlocks256High(config = {}) {
     function bDraw() {                                                            // type: CALL/RET | called: 3x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelSet();
-        }
+        } while (i);
     }
 
     function bErase() {                                                               // type: GOTO | called: 1x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelClear();
-        }
+        } while (i);
     }
 
     function bIsColliding() {                                                     // type: CALL/RET | called: 5x
         i = 4;
 
-        while (i) {
+        do {
             i--;
             bPixelPrepare();
             pixelRead();
 
             if (a) {
-                break;
+                return;
             }
-        }
+        } while (i);
     }
 
     function bNew() {                                                             // type: CALL/RET | called: 2x
