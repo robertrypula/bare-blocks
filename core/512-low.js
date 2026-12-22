@@ -150,7 +150,7 @@ function createBareBlocks512Low(config = {}) {
     const ADDRESS = {};  // CPU address map (name -> index in _)
 
     const ALU = Object.freeze({
-        'TRUE': { op: 0x0, fn: () => 1 },                                            // 0000 | 80x
+        'TRUE': { op: 0x0, fn: () => 1 },                                            // 0000 | 79x
         '+':    { op: 0x1, fn: () => (_.aluA + _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0001 | 14x
         '-':    { op: 0x2, fn: () => (_.aluA - _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0010 | 22x
         '|':    { op: 0x3, fn: () => (_.aluA | _.aluB)   & DEFINE.WORD_MAX_VALUE },  // 0011 |  1x
@@ -196,7 +196,7 @@ function createBareBlocks512Low(config = {}) {
     };
 
     // core
-    alloc('alu', new Proxy({}, { get: (t, k) => ALU[k].fn() }));               // x00 | 000000 | 147x
+    alloc('alu', new Proxy({}, { get: (t, k) => ALU[k].fn() }));               // x00 | 000000 | 146x
     alloc('aluA');                                                             // x01 | 000001 |  67x
     alloc('aluB');                                                             // x02 | 000010 |  66x
     alloc('_empty03');                                                         // x03 | 000011
@@ -762,7 +762,7 @@ function createBareBlocks512Low(config = {}) {
         }                                                           //      |
     }                                                               // #357 | u1:   if (x00['TRUE']) goto v1
 
-    // type: ENTRY
+    // type: ENTRY (falls through to loop)
     function init() {
         _.bRandomShape = _.imm = DEFINE.B_RANDOM_SHAPE_INIT;        // #358 | init: x24 = x04 = 0x00
         _.keyRaw = _.imm = 0;                                       // #359 |       x26 = x04 = 0x00
@@ -771,26 +771,27 @@ function createBareBlocks512Low(config = {}) {
         _.timerKeyDown = _.imm = 0;                                 // #362 |       x2A = x04 = 0x00
         actionNewGame();                                            // #363 |       if (x00['TRUE']) call aNGm
         _.tickLast = _.tick;                                        // #364 |       x2F = x0B
-    }                                                               // #365 |       if (x00['TRUE']) goto loop
+    }                                                               //      |
 
     // type: ENTRY
     function loop() {
-        processRandomizer();                                        // #366 | loop: if (x00['TRUE']) goto pRnd
+        processRandomizer();                                        // #365 | loop: if (x00['TRUE']) goto pRnd
         while (true) {                                              //      |
-            _.aluA = _.tick;                                        // #367 | v1:   x01 = x0B
-            _.aluB = _.tickLast;                                    // #368 |       x02 = x2F
-            if (_.alu['==']) break;                                 // #369 |       if (x00['==']) goto v7
-            processKeypad();                                        // #370 |       if (x00['TRUE']) goto pKpd
-            processKeypadDown();                                    // #371 | v2:   if (x00['TRUE']) goto pKDn
-            processAutoDown();                                      // #372 | v3:   if (x00['TRUE']) goto pADn
-            processActions();                                       // #373 | v4:   if (x00['TRUE']) goto pAct
-            processLock();                                          // #374 | v5:   if (x00['TRUE']) goto pLck
-            _.aluA = _.tickLast;                                    // #375 | v6:   x01 = x2F
-            _.aluB = _.imm = 1;                                     // #376 |       x02 = x04 = 0x01
-            _.tickLast = _.alu['+'];                                // #377 |       x2F = x00['+']
-        }                                                           // #378 |       if (x00['TRUE']) goto v1
-    }                                                               // #379 | v7:   if (x00['TRUE']) goto loop
+            _.aluA = _.tick;                                        // #366 | v1:   x01 = x0B
+            _.aluB = _.tickLast;                                    // #367 |       x02 = x2F
+            if (_.alu['==']) break;                                 // #368 |       if (x00['==']) goto v7
+            processKeypad();                                        // #369 |       if (x00['TRUE']) goto pKpd
+            processKeypadDown();                                    // #370 | v2:   if (x00['TRUE']) goto pKDn
+            processAutoDown();                                      // #371 | v3:   if (x00['TRUE']) goto pADn
+            processActions();                                       // #372 | v4:   if (x00['TRUE']) goto pAct
+            processLock();                                          // #373 | v5:   if (x00['TRUE']) goto pLck
+            _.aluA = _.tickLast;                                    // #374 | v6:   x01 = x2F
+            _.aluB = _.imm = 1;                                     // #375 |       x02 = x04 = 0x01
+            _.tickLast = _.alu['+'];                                // #376 |       x2F = x00['+']
+        }                                                           // #377 |       if (x00['TRUE']) goto v1
+    }                                                               // #378 | v7:   if (x00['TRUE']) goto loop
 
+                                                                    // #379 |       nop
                                                                     // #380 |       nop
                                                                     // #381 |       nop
                                                                     // #382 |       nop
