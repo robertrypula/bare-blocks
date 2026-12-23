@@ -12,6 +12,18 @@
 
 ![Bare Blocks gameplay](https://cdn.rypula.pl/bare-blocks/gameplay.gif)
 
+Project started a long time ago in 2022 as an experiment with redux-style
+programming. It evolved into something that is as close as possible
+to the bare metal homemade CPU or microcontrollers.
+If you find this code useful, please star the project on GitHub -
+it really gives me a kick to build more stuff like this. Thanks! :)
+
+**Tags**
+
+- Bare Blocks / Falling-blocks puzzle game / Brick game
+- Homemade CPU / Microcontroller / 5-bit / 6-bit / 8-bit / Assembly
+- LED matrix / Minimalist game engine
+
 # Under the hood
 
 - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
@@ -90,18 +102,6 @@
 - No 7-bag randomizer, sound, pause state, or line-clear animations
 
 ---
-
-Project started a long time ago in 2022 as an experiment with redux-style
-programming. It evolved into something that is as close as possible
-to the bare metal homemade CPU or microcontrollers.
-If you find this code useful, please star the project on GitHub -
-it really gives me a kick to build more stuff like this. Thanks! :)
-
-**Tags**
-
-- Bare Blocks / Falling-blocks puzzle game / Brick game
-- Homemade CPU / Microcontroller / 5-bit / 6-bit / 8-bit / Assembly
-- LED matrix / Minimalist game engine
 
 https://github.com/robertrypula/bare-blocks
 
