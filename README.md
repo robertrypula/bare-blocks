@@ -8,6 +8,10 @@
                             Bare Blocks Game
 ```
 
+[Play online](https://cdn.rypula.pl/bare-blocks/)
+
+![Bare Blocks gameplay](https://cdn.rypula.pl/bare-blocks/gameplay.gif)
+
 # Under the hood
 
 - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
