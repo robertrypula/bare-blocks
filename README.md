@@ -11,13 +11,16 @@
 # Under the hood
 
 - Core written using simple syntax so it's easy to port to C, microcontrollers, or homemade CPU
-- Runs on tiny word sizes (as low as 5-bit out of the box)
+- Runs on tiny word sizes (as low as 5-bit at lower target FPS)
 - Only global variables - no function parameters or return values, no local variables
   - No data stack makes porting to homemade CPU easier
 - Minimal ALU & branching (unsigned integers only, 9 operations)
   - Arithmetic & bitwise: `+`, `-`, `&`, `|`, `~`, `<<`, `>>` (no `*`, `/`, `%`, `^`)
   - Comparisons: `==`, `<` (no `!=`, `<=`, `>`, `>=`)
 - Tiny RAM footprint
+  - 512-word version: 22 variables
+  - 256-word version: 17 variables
+  - 1 word per display row (16 rows by default)
 - Tiny data ROM footprint
   - 112 4-bit entries for block shapes (7 shapes * 4 pixels * 4 rotations = 112)
   - Each pixel is 2D vector (`0bXXYY`) stored in 4-bit entry
@@ -25,22 +28,28 @@
   - 512-word version fits 9-bit Program Counter
   - 256-word version fits 8-bit Program Counter
 - Tiny Program Counter stack (no recursion)
+  - 512-word version: max CALL/RET depth 3 (2-bit stack pointer)
+  - 256-word version: max CALL/RET depth 2 (1-bit stack pointer)
 - Keypad input
-  - Bit 0 = DOWN (key timer #1)
-  - Bits 1..4 = LEFT, RIGHT, ROTATE, NEW_GAME (key timer #2)
-  - Built-in key repeat delay & rate
-  - Up to two keys processed in one frame: DOWN + one of the other keys like LEFT, RIGHT, ROTATE
+  - External `keypad` I/O register
+  - Up to two keys processed in one frame: DOWN + one of LEFT, RIGHT, ROTATE
 - Timing
-  - Frames driven by external `$tick` counter (increments once per frame and catches up missed ticks)
+  - Frames driven by external `tick` counter (increments once per frame and catches up missed ticks)
 - Configurable word size, display dimensions, and target FPS (1..1000 fps)
 
 # 512-word version details
+
+## Keypad
+
+- Bit 0 = DOWN (key timer #1)
+- Bits 1..4 = LEFT, RIGHT, ROTATE, NEW_GAME (key timer #2)
+- Built-in key repeat delay & rate
 
 ## Gameplay
 
 - All 7 classic shapes, basic wall kicks, and speed-up per cleared row
 - Lock delay with a move limit (so you can't stall forever on a ledge)
-- Separate repeat timer for DOWN so you can move diagonally in one frame
+- Separate repeat timer for DOWN so it has its own delay/rate without affecting LEFT/RIGHT/ROTATE
 - Simple loop-cycle piece randomizer
 
 ## Skipped to keep it small and fast
@@ -55,6 +64,12 @@
 
 # 256-word version details
 
+## Keypad
+
+- Bit 0 = DOWN (no repeat timer)
+- Bits 1..3 = LEFT, RIGHT, ROTATE (shared repeat timer, MSB wins)
+- New game via manual CPU reset
+
 ## Gameplay
 
 - All 7 classic shapes, constant fall speed, diagonal movement on DOWN + LEFT/RIGHT/ROTATE
@@ -65,7 +80,7 @@
 
 - No software NEW_GAME button (use CPU reset)
 - No wall kicks, lock move limit, dedicated lock timer, or speed-up per cleared row
-- No key repeat timers
+- No separate repeat timer for DOWN
 - No score, level, or line counters
 - No next-piece preview, hold slot, hard drop, or ghost piece
 - No 7-bag randomizer, sound, pause state, or line-clear animations
